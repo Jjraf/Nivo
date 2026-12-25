@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SkiTracker"
+rootProject.name = "Nivo"
 include(":app")

@@ -1,4 +1,3 @@
 <resources>
-    <!-- Working name. Change it here; the package id stays the same so updates keep installing. -->
-    <string name="app_name">Ski Tracker</string>
+    <string name="app_name">Nivo</string>
 </resources>

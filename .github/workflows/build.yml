@@ -1,4 +1,4 @@
-name: Build Ski Tracker
+name: Build Nivo
 
 # Every push to main builds a signed APK and publishes it as a GitHub Release.
 # The app checks the latest release and offers it as an update.
@@ -50,8 +50,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ github.event.head_commit.message }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "SkiTracker-$VERSION_NAME.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Nivo-$VERSION_NAME.apk"
           # Commits marked [draft] build as hidden draft releases (phones don't see them until published).
           DRAFT=""
           case "$NOTES" in *"[draft]"*) DRAFT="--draft" ;; esac
-          gh release create "v$VERSION_NAME" "SkiTracker-$VERSION_NAME.apk" --title "Ski Tracker $VERSION_NAME" --notes "${NOTES:-Manual build}" $DRAFT
+          gh release create "v$VERSION_NAME" "Nivo-$VERSION_NAME.apk" --title "Nivo $VERSION_NAME" --notes "${NOTES:-Manual build}" $DRAFT

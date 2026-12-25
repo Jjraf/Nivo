@@ -1,4 +1,4 @@
-package com.jjraf.ski
+package com.jjraf.nivo
 
 import android.content.Context
 import android.content.Intent
@@ -21,7 +21,7 @@ import java.net.URL
  */
 object Updater {
     private const val OWNER = "Jjraf"
-    private const val REPO = "ski-tracker"
+    private const val REPO = "nivo"
 
     data class Release(val versionName: String, val versionCode: Int, val assetApiUrl: String)
     data class State(val text: String = "Tap to check", val release: Release? = null, val busy: Boolean = false)
@@ -82,7 +82,7 @@ object Updater {
                 if (conn.responseCode != 200) error("download failed (${conn.responseCode})")
 
                 val total = conn.contentLengthLong
-                val out = File(File(ctx.cacheDir, "updates").apply { mkdirs() }, "ski-update.apk")
+                val out = File(File(ctx.cacheDir, "updates").apply { mkdirs() }, "nivo-update.apk")
                 conn.inputStream.use { input ->
                     out.outputStream().use { output ->
                         val buf = ByteArray(64 * 1024)

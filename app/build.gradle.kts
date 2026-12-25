@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.jjraf.ski"
+    namespace = "com.jjraf.nivo"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.jjraf.ski"
+        applicationId = "com.jjraf.nivo"
         minSdk = 26
         targetSdk = 35
         // CI passes -PversionCode/-PversionName; local builds stay at 1 so CI builds always count as newer.
