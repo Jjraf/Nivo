@@ -33,10 +33,13 @@ def shot(name):
     d = base64.b64encode(b.getvalue()).decode()
     print(f"SHOT {name} BEGIN"); [print("S:" + d[i:i+4000]) for i in range(0, len(d), 4000)]; print(f"SHOT {name} END", flush=True)
 def logs():
-    print("\n".join(l for l in adb("logcat", "-d").splitlines() if re.search(r"AndroidRuntime|FATAL|Mapbox.*(E |rror)|nivo", l))[-6000:])
+    print("CRASHES", adb("logcat", "-b", "crash", "-d")[-5000:])
+    keep = [l for l in adb("logcat", "-d").splitlines() if re.search(r" [EW] .*(Mapbox|nivo)|ANR in", l)]
+    print("\n".join(keep[-40:]))
 def fail(why):
     logs(); print("TEST FAILED:", why); sys.exit(1)
 def alive():
+    if "FATAL" in adb("logcat", "-b", "crash", "-d"): fail("app crashed")
     if not adb("shell", "pidof", PKG).strip(): fail("app crashed")
 def fix(lat, lon, alt): adb("emu", "geo", "fix", f"{lon:.6f}", f"{lat:.6f}", f"{alt:.1f}")
 

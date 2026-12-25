@@ -32,7 +32,7 @@ jobs:
         with:
           api-level: 33
           arch: x86_64
-          target: aosp_atd
+          target: default
           profile: pixel_6
           cores: 4
           ram-size: 4096M
