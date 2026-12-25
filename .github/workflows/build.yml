@@ -1,0 +1,57 @@
+name: Build Ski Tracker
+
+# Every push to main builds a signed APK and publishes it as a GitHub Release.
+# The app checks the latest release and offers it as an update.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_NAME: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      # The permanent signing key lives in the repo's Secrets, never in the code.
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SKI_KEYSTORE_B64 }}
+          KEY_PASSWORD: ${{ secrets.SKI_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Add the SKI_KEYSTORE_B64 and SKI_KEY_PASSWORD secrets (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ski-release.jks"
+          echo "SKI_KEYSTORE_PATH=$RUNNER_TEMP/ski-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        env:
+          SKI_KEY_PASSWORD: ${{ secrets.SKI_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=$VERSION_NAME
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "SkiTracker-$VERSION_NAME.apk"
+          # Commits marked [draft] build as hidden draft releases (phones don't see them until published).
+          DRAFT=""
+          case "$NOTES" in *"[draft]"*) DRAFT="--draft" ;; esac
+          gh release create "v$VERSION_NAME" "SkiTracker-$VERSION_NAME.apk" --title "Ski Tracker $VERSION_NAME" --notes "${NOTES:-Manual build}" $DRAFT

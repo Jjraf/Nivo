@@ -1,0 +1,9 @@
+<!-- Placeholder icon: two ski tracks carving downhill. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FF5FE3C0" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M58,30 C34,42 70,58 44,78" />
+    <path android:strokeColor="#FF5FE3C0" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M69,30 C45,42 81,58 55,78" />
+</vector>

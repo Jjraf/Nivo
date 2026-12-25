@@ -1,0 +1,64 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.jjraf.ski"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.jjraf.ski"
+        minSdk = 26
+        targetSdk = 35
+        // CI passes -PversionCode/-PversionName; local builds stay at 1 so CI builds always count as newer.
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("versionName") as String?) ?: "1.0-local"
+    }
+
+    // The permanent signing key comes from GitHub Secrets during CI builds (see .github/workflows/build.yml).
+    // It is never stored in this repo. Local builds without it fall back to the normal debug key.
+    val keystorePath = System.getenv("SKI_KEYSTORE_PATH")
+    val keyPass = System.getenv("SKI_KEY_PASSWORD")
+    val hasReleaseKey = !keystorePath.isNullOrBlank() && !keyPass.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("ski") {
+                storeFile = file(keystorePath!!)
+                storePassword = keyPass
+                keyAlias = "ski"
+                keyPassword = keyPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("ski") else signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+}
