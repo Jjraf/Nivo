@@ -22,6 +22,7 @@ def find(text):
 def tap(text, tries=8):
     for _ in range(tries):
         b = find(text)
+        if not b and find("Wait"): b = find("Wait"); adb("shell", "input", "tap", str((b[0]+b[2])//2), str((b[1]+b[3])//2)); continue
         if b:
             adb("shell", "input", "tap", str((b[0]+b[2])//2), str((b[1]+b[3])//2)); time.sleep(1.5); return
         time.sleep(1.5)
