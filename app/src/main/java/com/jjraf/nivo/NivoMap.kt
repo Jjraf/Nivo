@@ -1,0 +1,263 @@
+package com.jjraf.nivo
+
+import android.content.Context
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import com.mapbox.bindgen.Value
+import com.mapbox.common.NetworkRestriction
+import com.mapbox.common.TileRegionLoadOptions
+import com.mapbox.common.TileStore
+import com.mapbox.geojson.Point
+import com.mapbox.geojson.Polygon
+import com.mapbox.maps.CameraOptions
+import com.mapbox.maps.EdgeInsets
+import com.mapbox.maps.GlyphsRasterizationMode
+import com.mapbox.maps.MapInitOptions
+import com.mapbox.maps.MapView
+import com.mapbox.maps.OfflineManager
+import com.mapbox.maps.Style
+import com.mapbox.maps.StylePackLoadOptions
+import com.mapbox.maps.TilesetDescriptorOptions
+import com.mapbox.maps.extension.style.expressions.generated.Expression
+import com.mapbox.maps.extension.style.layers.addLayer
+import com.mapbox.maps.extension.style.layers.generated.lineLayer
+import com.mapbox.maps.extension.style.layers.generated.symbolLayer
+import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
+import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
+import com.mapbox.maps.extension.style.layers.properties.generated.SymbolPlacement
+import com.mapbox.maps.extension.style.sources.addSource
+import com.mapbox.maps.extension.style.sources.generated.GeoJsonSource
+import com.mapbox.maps.extension.style.sources.generated.geoJsonSource
+import com.mapbox.maps.extension.style.sources.generated.rasterDemSource
+import com.mapbox.maps.extension.style.sources.getSourceAs
+import com.mapbox.maps.extension.style.terrain.generated.setTerrain
+import com.mapbox.maps.extension.style.terrain.generated.terrain
+import com.mapbox.maps.plugin.animation.easeTo
+import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
+import com.mapbox.maps.plugin.locationcomponent.location
+import com.mapbox.maps.plugin.scalebar.scalebar
+import com.mapbox.maps.plugin.viewport.data.FollowPuckViewportStateOptions
+import com.mapbox.maps.plugin.viewport.viewport
+import kotlin.math.cos
+import kotlin.math.max
+
+enum class MapLook(val label: String, val uri: String) {
+    Dark("Dark", Style.DARK),
+    Topo("Topo", Style.OUTDOORS),
+    Satellite("Satellite", Style.SATELLITE_STREETS)
+}
+
+fun mapReady(c: Context) = c.getString(R.string.mapbox_access_token).startsWith("pk.")
+
+private const val EMPTY = """{"type":"FeatureCollection","features":[]}"""
+
+/** The one map used everywhere. Everything passed in can change while it's on screen. */
+@Composable
+fun NivoMap(
+    modifier: Modifier = Modifier,
+    look: MapLook = MapLook.Dark,
+    threeD: Boolean = false,
+    /** GeoJSON from Resorts.skiMap. */
+    ski: String? = null,
+    /** GeoJSON from routeJson. */
+    route: String? = null,
+    center: Point? = null,
+    /** Zoom to show all of these. */
+    fit: List<Point> = emptyList(),
+    showMe: Boolean = false,
+    /** Follow your position. Raise the number to go back to it after moving the map. */
+    follow: Int = 0
+) {
+    val ctx = LocalContext.current
+    val view = remember {
+        MapView(ctx, MapInitOptions(ctx, styleUri = null)).apply {
+            scalebar.enabled = false
+            center?.let { mapboxMap.setCamera(CameraOptions.Builder().center(it).zoom(12.5).build()) }
+        }
+    }
+    var style by remember { mutableStateOf<Style?>(null) }
+
+    AndroidView({ view }, modifier)
+
+    LaunchedEffect(look) {
+        style = null
+        view.mapboxMap.loadStyle(look.uri) {
+            addNivoLayers(it)
+            style = it
+        }
+    }
+    LaunchedEffect(style, ski) { style?.getSourceAs<GeoJsonSource>("ski")?.data(ski ?: EMPTY) }
+    LaunchedEffect(style, route) { style?.getSourceAs<GeoJsonSource>("route")?.data(route ?: EMPTY) }
+    LaunchedEffect(style, threeD) {
+        val s = style ?: return@LaunchedEffect
+        if (threeD) s.setTerrain(terrain("dem") { exaggeration(1.3) }) else s.setStyleTerrain(Value.nullValue())
+        view.mapboxMap.easeTo(CameraOptions.Builder().pitch(if (threeD) 62.0 else 0.0).build())
+    }
+    LaunchedEffect(fit) {
+        if (fit.size > 1) view.mapboxMap.whenSizeReady {
+            view.mapboxMap.setCamera(
+                view.mapboxMap.cameraForCoordinates(
+                    fit, CameraOptions.Builder().build(), EdgeInsets(80.0, 80.0, 80.0, 80.0), 16.0, null
+                )
+            )
+        }
+    }
+    LaunchedEffect(showMe, follow) {
+        view.location.updateSettings {
+            enabled = showMe
+            locationPuck = createDefault2DPuck(withBearing = false)
+        }
+        if (showMe && follow > 0) {
+            // Moving the map by hand stops the following on its own.
+            view.viewport.transitionTo(
+                view.viewport.makeFollowPuckViewportState(
+                    FollowPuckViewportStateOptions.Builder().zoom(14.5).pitch(0.0).bearing(null).build()
+                )
+            )
+        }
+    }
+}
+
+private fun addNivoLayers(s: Style) {
+    s.addSource(rasterDemSource("dem") { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
+    s.addSource(geoJsonSource("ski") { data(EMPTY) })
+    s.addSource(geoJsonSource("route") { data(EMPTY) })
+    val isLift = Expression.eq(Expression.get("lift"), Expression.literal(true))
+    val isTrail = Expression.neq(Expression.get("lift"), Expression.literal(true))
+    s.addLayer(lineLayer("trails", "ski") {
+        filter(isTrail)
+        lineColor(Expression.get("color"))
+        lineWidth(2.5)
+        lineOpacity(0.85)
+        lineCap(LineCap.ROUND)
+        lineJoin(LineJoin.ROUND)
+    })
+    s.addLayer(lineLayer("lifts", "ski") {
+        filter(isLift)
+        lineColor(Expression.get("color"))
+        lineWidth(3.0)
+        lineCap(LineCap.ROUND)
+    })
+    s.addLayer(lineLayer("route-edge", "route") {
+        lineColor("#0B1416")
+        lineWidth(7.0)
+        lineOpacity(0.7)
+        lineCap(LineCap.ROUND)
+        lineJoin(LineJoin.ROUND)
+    })
+    s.addLayer(lineLayer("route", "route") {
+        lineColor(Expression.get("color"))
+        lineWidth(4.0)
+        lineCap(LineCap.ROUND)
+        lineJoin(LineJoin.ROUND)
+    })
+    s.addLayer(symbolLayer("ski-names", "ski") {
+        symbolPlacement(SymbolPlacement.LINE)
+        textField(Expression.get("name"))
+        textSize(12.0)
+        textColor("#FFFFFF")
+        textHaloColor("#0B1416")
+        textHaloWidth(1.6)
+        minZoom(12.5)
+    })
+}
+
+private fun hex(kind: Int) = when (kind) { 1 -> "#5FE3C0"; 2 -> "#F2A65A"; else -> "#8AA0A6" }
+
+/** A recording as coloured lines, thinned so a whole day stays quick to draw. */
+fun routeJson(chunks: List<List<Pt>>, stats: Stats): String {
+    val step = max(1, chunks.sumOf { it.size } / 4000)
+    val out = StringBuilder("""{"type":"FeatureCollection","features":[""")
+    var first = true
+    fun flush(kind: Int, pts: List<Pt>) {
+        if (pts.size < 2) return
+        if (!first) out.append(',')
+        first = false
+        out.append("""{"type":"Feature","properties":{"color":"${hex(kind)}"},"geometry":{"type":"LineString","coordinates":[""")
+        pts.joinTo(out, ",") { "[${it.lon},${it.lat}]" }
+        out.append("]}}")
+    }
+    chunks.forEachIndexed { c, pts ->
+        val legs = stats.legs.filter { it.chunk == c }
+        var kind = -1
+        var line = ArrayList<Pt>()
+        pts.forEachIndexed { i, p ->
+            val leg = legs.firstOrNull { i > it.from && i <= it.to }
+            val k = if (leg == null) 0 else if (leg.isRun) 1 else 2
+            if (k != kind) {
+                val last = line.lastOrNull()
+                flush(kind, line)
+                line = ArrayList()
+                last?.let { line.add(it) }
+                kind = k
+                line.add(p)
+            } else if (i % step == 0 || i == pts.lastIndex) line.add(p)
+        }
+        flush(kind, line)
+    }
+    return out.append("]}").toString()
+}
+
+/** Corner points of a recording, for zooming to it. */
+fun corners(chunks: List<List<Pt>>): List<Point> {
+    val all = chunks.flatten()
+    if (all.isEmpty()) return emptyList()
+    return listOf(
+        Point.fromLngLat(all.minOf { it.lon }, all.minOf { it.lat }),
+        Point.fromLngLat(all.maxOf { it.lon }, all.maxOf { it.lat })
+    )
+}
+
+/** Downloads one resort in one map look. About 6 km each way, to stay far inside Mapbox's free allowance. */
+object Offline {
+    private const val HALF_KM = 6.0
+    private fun sp(c: Context) = c.getSharedPreferences("offline", Context.MODE_PRIVATE)
+    private fun id(r: Resort, look: MapLook) = "${r.key}-${look.name}"
+
+    fun has(c: Context, r: Resort, look: MapLook) = sp(c).getBoolean(id(r, look), false)
+
+    /** onProgress gets 0-100. onDone gets null when it worked, otherwise what went wrong. Both on the main thread. */
+    fun download(c: Context, r: Resort, look: MapLook, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
+        val main = c.mainExecutor
+        val manager = OfflineManager()
+        val dLat = HALF_KM / 111.32
+        val dLon = dLat / cos(Math.toRadians(r.lat))
+        fun at(x: Int, y: Int) = Point.fromLngLat(r.lon + x * dLon, r.lat + y * dLat)
+        val box = Polygon.fromLngLats(listOf(listOf(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), at(-1, -1))))
+
+        val style = StylePackLoadOptions.Builder()
+            .glyphsRasterizationMode(GlyphsRasterizationMode.IDEOGRAPHS_RASTERIZED_LOCALLY)
+            .build()
+        manager.loadStylePack(look.uri, style, {}) { pack ->
+            pack.error?.let { e -> main.execute { onDone(e.message) }; return@loadStylePack }
+            val tiles = manager.createTilesetDescriptor(
+                TilesetDescriptorOptions.Builder().styleURI(look.uri).minZoom(6).maxZoom(15).build()
+            )
+            val options = TileRegionLoadOptions.Builder()
+                .geometry(box)
+                .descriptors(listOf(tiles))
+                .acceptExpired(true)
+                .networkRestriction(NetworkRestriction.NONE)
+                .build()
+            TileStore.create().loadTileRegion(id(r, look), options, { p ->
+                val pct = if (p.requiredResourceCount > 0) (p.completedResourceCount * 100 / p.requiredResourceCount).toInt() else 0
+                main.execute { onProgress(pct) }
+            }) { region ->
+                main.execute {
+                    val e = region.error
+                    if (e == null) sp(c).edit().putBoolean(id(r, look), true).apply()
+                    onDone(e?.message)
+                }
+            }
+        }
+    }
+
+    fun remove(c: Context, r: Resort) {
+        MapLook.entries.forEach {
+            if (has(c, r, it)) TileStore.create().removeTileRegion(id(r, it))
+            sp(c).edit().remove(id(r, it)).apply()
+        }
+    }
+}

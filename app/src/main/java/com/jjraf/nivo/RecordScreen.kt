@@ -19,7 +19,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit) {
@@ -43,6 +45,32 @@ fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit) {
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
         TopRow(if (live.recording) (if (live.paused) "Paused" else "Recording") else "New recording", onBack)
+        val mapOn = mapReady(ctx) && (live.recording || RecordService.hasLocation(ctx))
+        if (mapOn) {
+            var look by remember { mutableStateOf(MapLook.Dark) }
+            var follow by remember { mutableIntStateOf(1) }
+            var route by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(live.track) {
+                val track = live.track
+                val stats = live.stats
+                route = withContext(Dispatchers.Default) { routeJson(track, stats) }
+            }
+            // Lifts and trails for a saved resort you're standing at.
+            val resort = remember(live.recording, live.track.isEmpty()) {
+                val here = live.track.lastOrNull()?.lastOrNull()
+                here?.let { p -> Resorts.saved(ctx).minByOrNull { Tracks.meters(p, Pt(0, it.lat, it.lon, 0.0, 0.0, 0.0)) } }
+                    ?.takeIf { Tracks.meters(here, Pt(0, it.lat, it.lon, 0.0, 0.0, 0.0)) < 10_000 }
+            }
+            var ski by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(resort) {
+                if (resort != null) ski = withContext(Dispatchers.IO) { runCatching { Resorts.skiMap(ctx, resort).geoJson }.getOrNull() }
+            }
+            NivoMap(Modifier.fillMaxWidth().weight(1f), look, ski = ski, route = route, showMe = true, follow = follow)
+            Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MapLook.entries.forEach { l -> FilterChip(look == l, { look = l }, { Text(l.label) }) }
+                FilterChip(false, { follow++ }, { Text("My location") })
+            }
+        }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -71,7 +99,7 @@ fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit) {
                 Column {
                     Text(
                         if (fresh) u.speed(live.speed) else "–",
-                        fontSize = 64.sp, lineHeight = 70.sp, fontWeight = FontWeight.Bold
+                        fontSize = 52.sp, lineHeight = 56.sp, fontWeight = FontWeight.Bold
                     )
                     Text(
                         when {

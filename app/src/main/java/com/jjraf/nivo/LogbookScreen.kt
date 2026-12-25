@@ -26,7 +26,7 @@ fun LogbookScreen(onOpen: (Long) -> Unit, onRecord: () -> Unit, onSettings: () -
     var days by remember { mutableStateOf<List<DaySummary>?>(null) }
     LaunchedEffect(live.id) { days = withContext(Dispatchers.IO) { Days.list(ctx, Prefs.activeId(ctx)) } }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Logbook", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             TextButton(onClick = onSettings) { Text(if (update.release != null) "Update ready" else "Settings") }
@@ -64,9 +64,9 @@ fun LogbookScreen(onOpen: (Long) -> Unit, onRecord: () -> Unit, onSettings: () -
                 }
             }
         }
-        Button(onClick = onRecord, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(60.dp)) {
+        if (live.recording) Button(onClick = onRecord, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(60.dp)) {
             Text(
-                if (live.recording) (if (live.paused) "Paused, open recording" else "Recording, open") else "Record",
+                if (live.paused) "Paused, open recording" else "Recording, open",
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
             )
         }
@@ -87,13 +87,24 @@ fun DayScreen(id: Long, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
         TopRow(dayName(id), onBack)
         val (chunks, stats) = data ?: return@Column
+        // Outside the list, so dragging the map doesn't scroll the page.
+        if (mapReady(ctx)) {
+            var look by remember { mutableStateOf(MapLook.Dark) }
+            var threeD by remember { mutableStateOf(false) }
+            val route = remember(data) { routeJson(chunks, stats) }
+            val fit = remember(data) { corners(chunks) }
+            NivoMap(Modifier.fillMaxWidth().height(300.dp), look, threeD, route = route, fit = fit)
+            Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MapLook.entries.forEach { l -> FilterChip(look == l, { look = l }, { Text(l.label) }) }
+                FilterChip(threeD, { threeD = !threeD }, { Text("3D") })
+            }
+        } else Card { RouteView(chunks, stats, Modifier.fillMaxWidth().height(280.dp).padding(8.dp)) }
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 8.dp),
             contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item { StatsGrid(stats, stats.recordedMs, u) }
-            item { Card { RouteView(chunks, stats, Modifier.fillMaxWidth().height(280.dp).padding(8.dp)) } }
             item {
                 Text("Altitude", style = MaterialTheme.typography.titleMedium)
                 AltitudeView(chunks, stats, Modifier.fillMaxWidth().height(120.dp))

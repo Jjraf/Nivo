@@ -28,6 +28,8 @@ data class Live(
     val id: Long = 0,
     val paused: Boolean = false,
     val stats: Stats = Stats(),
+    /** The route so far, refreshed with the stats. */
+    val track: List<List<Pt>> = emptyList(),
     val recordedMs: Long = 0,
     val speed: Double = 0.0,
     val accuracy: Double = 0.0,
@@ -234,7 +236,9 @@ class RecordService : Service() {
         val now = System.currentTimeMillis()
         if (!force && now - lastAnalysis < 5000) return
         lastAnalysis = now
-        _live.value = _live.value.copy(stats = Tracks.analyze(chunks), recordedMs = recordedMs())
+        _live.value = _live.value.copy(
+            stats = Tracks.analyze(chunks), track = chunks.map { it.toList() }, recordedMs = recordedMs()
+        )
         notifyNow()
     }
 

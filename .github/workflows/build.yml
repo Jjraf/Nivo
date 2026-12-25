@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERSION_NAME: 1.0.${{ github.run_number }}
+      MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
