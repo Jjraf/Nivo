@@ -22,6 +22,10 @@ dl=(b["maxlat"]-b["minlat"])*0.12; dn=(b["maxlon"]-b["minlon"])*0.12
 S,Wb,N_,E_=b["minlat"]-dl*1.5,b["minlon"]-dn,b["maxlat"]+dl*2.5,b["maxlon"]+dn
 d=op(f'[out:json][timeout:90];(way["piste:type"="downhill"]({S},{Wb},{N_},{E_});way["aerialway"]({S},{Wb},{N_},{E_});way["natural"="water"]({S},{Wb},{N_},{E_});node["natural"="peak"]({S},{Wb},{N_},{E_}););out geom;')
 els=d["elements"]; print("elements",len(els))
+_pl=[p for e in els if e["type"]=="way" and ("piste:type" in e.get("tags",{}) or "aerialway" in e.get("tags",{})) for p in e.get("geometry",[])]
+_la=[p["lat"] for p in _pl]; _lo=[p["lon"] for p in _pl]
+dl=(max(_la)-min(_la))*0.10; dn=(max(_lo)-min(_lo))*0.08
+S,Wb,N_,E_=min(_la)-dl*1.2,min(_lo)-dn,max(_la)+dl*0.9,max(_lo)+dn
 Z=14; WS=256*2**Z
 def merc(lat,lon):
     x=(lon+180)/360*WS; s=math.sin(math.radians(lat)); y=(0.5-math.log((1+s)/(1-s))/(4*math.pi))*WS; return x,y
@@ -46,7 +50,7 @@ gy,gx=np.gradient(h,pxm)
 slope=np.arctan(np.hypot(gx,gy)); asp=np.arctan2(-gx,gy)
 az,alt=math.radians(300),math.radians(38)
 sh=np.clip(np.sin(alt)*np.cos(slope)+np.cos(alt)*np.sin(slope)*np.cos(az-asp),0,1)
-lit=np.array([252,252,255],np.float32); shd=np.array([120,148,196],np.float32)
+lit=np.array([252,252,255],np.float32); shd=np.array([140,166,210],np.float32)
 t=sh[...,None]**0.9
 col=(shd+(lit-shd)*t)
 # paint ground features with cairo
@@ -62,7 +66,7 @@ lifts=[e for e in els if e["type"]=="way" and "aerialway" in e.get("tags",{}) an
 water=[e for e in els if e["type"]=="way" and e.get("tags",{}).get("natural")=="water" and "geometry" in e]
 peaks=[e for e in els if e["type"]=="node" and "name" in e.get("tags",{})]
 print(len(pistes),"pistes",len(lifts),"lifts")
-corr=34/pxm
+corr=42/pxm
 # mask surface: R = cleared, G = water
 for e in water: path(e,True); c.set_source_rgba(0,1,0,1); c.fill()
 c.set_source_rgba(1,0,0,1)
@@ -81,7 +85,7 @@ surf2=cairo.ImageSurface(cairo.FORMAT_ARGB32,W,N); c=cairo.Context(surf2)
 c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND)
 for e in pistes:
     r,g,bb=DIF.get(e["tags"].get("piste:difficulty"),(31,95,191))
-    path(e); c.set_source_rgba(r/255,g/255,bb/255,0.9); c.set_line_width(max(3,7/pxm)); c.stroke()
+    path(e); c.set_source_rgba(r/255,g/255,bb/255,0.9); c.set_line_width(max(2.5,4.5/pxm)); c.stroke()
 m2=np.frombuffer(surf2.get_data(),np.uint8).reshape(N,W,4).astype(np.float32)
 al=m2[...,3:4]/255
 col=col*(1-al)+m2[...,[2,1,0]]*1.0
@@ -91,7 +95,7 @@ hz_=(1-np.arange(N)/N)[:,None,None]**2*0.45
 col=col*(1-hz_)+sky*hz_
 texc=np.clip(col,0,255).astype(np.uint8)
 # project
-K=0.5; s=1.7/pxm
+K=0.42; s=2.3/pxm
 hr=h-h.min(); off=hr.max()*s+120
 H=int(N*K+off+10)
 out=np.zeros((H,W,3),np.uint8)
@@ -121,12 +125,12 @@ def proj(tx,ty,lift=0):
 rgba=np.dstack([out[...,2],out[...,1],out[...,0],np.full((H,W),255,np.uint8)]).copy()
 buf=bytearray(rgba.tobytes()); fs=cairo.ImageSurface.create_for_data(buf,cairo.FORMAT_ARGB32,W,H,W*4); c=cairo.Context(fs)
 # trees
-rng=np.random.default_rng(3); sp=max(4,int(16/pxm))
+rng=np.random.default_rng(3); sp=max(5,int(13/pxm))
 gyy,gxx=np.mgrid[2:N-2:sp,2:W-2:sp]
 gxx=(gxx+rng.uniform(-sp/2,sp/2,gxx.shape)).astype(int).clip(0,W-1); gyy=(gyy+rng.uniform(-sp/2,sp/2,gyy.shape)).astype(int).clip(0,N-1)
 ok=~cleared[gyy,gxx]&~wat[gyy,gxx]&(hr[gyy,gxx]<hr.max()*0.985)
 tr=sorted(zip(gyy[ok],gxx[ok]))
-th=max(5,9/pxm**0.5)
+th=max(6,9/pxm)
 cnt=0
 for ty,tx in tr:
     X,Y=proj(tx,ty)
@@ -134,7 +138,7 @@ for ty,tx in tr:
     if yi<0 or yi>=H or depth[yi,tx]-ty>6: continue
     shade=sh[ty,tx]; fog=(1-ty/N)**2*0.45
     sz=th*rng.uniform(0.75,1.25)
-    base=np.array([22,70,52])*(0.55+0.6*shade); base=base*(1-fog)+sky*fog
+    base=np.array(rng.choice([[24,74,54],[30,86,60],[40,92,58],[20,60,50]]))*(0.6+0.55*shade); base=base*(1-fog)+sky*fog
     c.move_to(X,Y-sz*1.9); c.line_to(X+sz*0.55,Y); c.line_to(X-sz*0.55,Y); c.close_path()
     c.set_source_rgb(*(np.clip(base,0,255)/255)); c.fill()
     c.move_to(X,Y-sz*1.9); c.line_to(X-sz*0.55,Y); c.line_to(X-sz*0.1,Y); c.close_path()
@@ -158,26 +162,27 @@ def text(x,y,t,size,rgb=(0.1,0.1,0.12),bold=True,center=False):
 for e in lifts:
     pts=[proj(*tex(p["lat"],p["lon"]),lift=10) for p in e["geometry"]]
     c.move_to(*pts[0]); [c.line_to(*p) for p in pts[1:]]
-    c.set_source_rgba(0.08,0.08,0.1,0.95); c.set_line_width(2.6); c.stroke()
+    c.set_source_rgba(0.08,0.08,0.1,0.95); c.set_line_width(3.4); c.stroke()
     for p in (pts[0],pts[-1]):
         c.rectangle(p[0]-4,p[1]-4,8,8); c.set_source_rgb(0.75,0.12,0.12); c.fill()
 for e in sorted(lifts,key=lambda e:-len(e["geometry"])):
     n=e["tags"].get("name")
     if n:
         top=min([proj(*tex(p["lat"],p["lon"]),lift=10) for p in (e["geometry"][0],e["geometry"][-1])],key=lambda p:p[1])
-        text(top[0]+8,top[1]-6,n,17,(0.55,0.08,0.08))
+        text(top[0]+8,top[1]-6,n,20,(0.62,0.08,0.08))
 # run labels
 def sym(x,y,d):
-    c.save(); r=7
+    c.save(); r=9
     if d in ("novice","easy"): c.arc(x,y,r,0,7); c.set_source_rgb(0.18,0.62,0.31); c.fill()
     elif d=="intermediate": c.rectangle(x-r,y-r,2*r,2*r); c.set_source_rgb(0.12,0.37,0.75); c.fill()
     else:
-        for dx in ((0,) if d=="advanced" else (-7,7)):
+        for dx in ((0,) if d=="advanced" else (-9,9)):
             c.move_to(x+dx,y-r-1); c.line_to(x+dx+r,y); c.line_to(x+dx,y+r+1); c.line_to(x+dx-r,y); c.close_path(); c.set_source_rgb(0.05,0.05,0.07); c.fill()
     c.restore()
 def plen(e):
     g=e["geometry"]; return sum(math.dist((g[i]["lat"],g[i]["lon"]),(g[i+1]["lat"],g[i+1]["lon"])) for i in range(len(g)-1))
-for e in sorted(pistes,key=lambda e:-plen(e)):
+_pp=sorted(pistes,key=lambda e:-plen(e))
+for e in _pp[:45]:
     n=e["tags"].get("name"); 
     if not n: continue
     g=e["geometry"]; p=g[len(g)//3]
@@ -186,7 +191,7 @@ for e in sorted(pistes,key=lambda e:-plen(e)):
     X,Y=proj(tx_,ty_)
     if depth[min(max(int(Y),0),H-1),int(tx_)]-ty_>6: continue
     d=e["tags"].get("piste:difficulty","intermediate")
-    if text(X+12,Y+6,n,14,bold=True): sym(X,Y,d)
+    if text(X+12,Y+6,n,19,bold=True): sym(X,Y,d)
 for e in peaks[:3]:
     X,Y=proj(*tex(e["lat"],e["lon"]))
     text(X,Y-40,e["tags"]["name"].upper(),30,(0.06,0.16,0.33),center=True)
