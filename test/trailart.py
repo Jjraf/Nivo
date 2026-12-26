@@ -149,10 +149,10 @@ def free(x,y,w,hh):
     return True
 def text(x,y,t,size,rgb=(0.1,0.1,0.12),bold=True,center=False):
     c.select_font_face("DejaVu Sans",0,1 if bold else 0); c.set_font_size(size)
-    e=c.text_extents(t); 
-    if center: x-=e.width/2
-    if not free(x-4,y-e.height-4,e.width+8,e.height+8): return False
-    labels.append((x-4,y-e.height-4,x+e.width+4,y+4))
+    _,_,ew,eh,_,_=c.text_extents(t); 
+    if center: x-=ew/2
+    if not free(x-4,y-eh-4,ew+8,eh+8): return False
+    labels.append((x-4,y-eh-4,x+ew+4,y+4))
     c.move_to(x,y); c.text_path(t); c.set_source_rgba(1,1,1,0.92); c.set_line_width(size*0.28); c.stroke_preserve(); c.set_source_rgb(*rgb); c.fill()
     return True
 for e in lifts:
