@@ -1,0 +1,56 @@
+name: Trail map library
+# Draws painted trail maps for every ski area in a region and keeps them in the "maps" release,
+# which Nivo reads. Run it from the Actions tab, or push to the "maps" branch (region in maps/region.txt).
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: Region to draw
+        type: choice
+        options: [east, west, alps, test]
+        default: east
+  push:
+    branches: [maps]
+  schedule:
+    - cron: "17 7 2 * *"   # once a month, to pick up new trails
+concurrency: { group: maps, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy pillow cairocffi
+      - run: python3 maps/library.py list "${{ inputs.region || '' }}$( [ -z '${{ inputs.region }}' ] && cat maps/region.txt )"
+      - uses: actions/upload-artifact@v4
+        with: { name: areas, path: areas.json }
+  draw:
+    needs: list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q libcairo2 fonts-dejavu-core >/dev/null && pip install -q numpy pillow cairocffi
+      - uses: actions/download-artifact@v4
+        with: { name: areas }
+      - run: python3 maps/library.py draw ${{ matrix.shard }} 8
+      - uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.shard }}", path: out/ }
+  publish:
+    needs: draw
+    if: always()
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "out-*", path: out, merge-multiple: true }
+      - run: |
+          gh release view maps >/dev/null 2>&1 || gh release create maps --prerelease --latest=false \
+            --title "Trail maps" --notes "Painted trail maps that Nivo reads. Not an app update."
+          gh release download maps -p index.json -O old-index.json || true
+          python3 maps/library.py merge
+          ls out/*.jpg | wc -l
+          gh release upload maps out/*.jpg out/index.json --clobber
