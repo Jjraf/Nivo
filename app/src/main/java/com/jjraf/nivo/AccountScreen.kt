@@ -118,7 +118,7 @@ private fun AccountMain(go: (Page) -> Unit) {
             onDismissRequest = { editing = false },
             title = { Text("Your name") },
             text = { OutlinedTextField(draft, { draft = it }, singleLine = true) },
-            confirmButton = { TextButton({ Prefs.setName(ctx, draft); name = draft.trim(); editing = false }) { Text("Save") } },
+            confirmButton = { TextButton({ Prefs.setName(ctx, draft); name = draft.trim(); editing = false; Cloud.nameChanged(ctx) }) { Text("Save") } },
             dismissButton = { TextButton({ editing = false }) { Text("Cancel") } }
         )
     }
@@ -183,6 +183,8 @@ private fun SettingsPage() {
     var editing by remember { mutableStateOf(false) }
     var wiping by remember { mutableStateOf(false) }
     var mapBytes by remember { mutableLongStateOf(MapLibrary.bytes(ctx)) }
+    val social by Cloud.state.collectAsState()
+    var share by remember { mutableStateOf(Prefs.shareLive(ctx)) }
     var check by remember { mutableIntStateOf(0) }
     val update by Updater.state.collectAsState()
     // Re-checked when you come back from Android's settings.
@@ -212,6 +214,13 @@ private fun SettingsPage() {
                 else TapRow("Record with the screen off", "Not allowed yet. Tap to let Nivo record while the screen is off.", N.AmberText) {
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) }
                 }
+            }
+        }
+        if (social.signedIn) item {
+            Group("Friends") {
+                SwitchRow("Share my location", "Friends see where you are while you record. Hidden 10 minutes after you stop.", share) { share = it; Prefs.setShareLive(ctx, it); if (!it) Cloud.stopSharing(ctx) }
+                Divider()
+                TapRow("Sign out", "Signed in as ${social.name.ifBlank { "Skier" }}. Your recordings stay on this phone.") { Cloud.signOut(ctx) }
             }
         }
         item {

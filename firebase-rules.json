@@ -1,0 +1,50 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "code": { ".validate": "newData.isString() && root.child('codes').child(newData.val()).val() === $uid" },
+        "$other": { ".validate": false }
+      }
+    },
+    "codes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.val() === auth.uid",
+        ".validate": "$code.length === 6"
+      }
+    },
+    "requests": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".write": "auth != null && (auth.uid === $from || auth.uid === $to) && (!newData.exists() || auth.uid === $from)",
+          ".validate": "newData.hasChildren(['name', 'at'])"
+        }
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$friend": {
+          ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || root.child('requests').child($uid).child($friend).exists())) || (auth.uid === $friend && (!newData.exists() || root.child('requests').child($friend).child($uid).exists())))",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "live": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('friends').child($uid).child(auth.uid).exists())",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "days": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('friends').child($uid).child(auth.uid).exists())",
+        "$day": { ".write": "auth != null && auth.uid === $uid" }
+      }
+    }
+  }
+}

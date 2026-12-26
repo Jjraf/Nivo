@@ -18,6 +18,9 @@ object Prefs {
     fun keepScreenOn(c: Context) = sp(c).getBoolean("screenOn", false)
     fun setKeepScreenOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("screenOn", v).apply()
 
+    fun shareLive(c: Context) = sp(c).getBoolean("shareLive", true)
+    fun setShareLive(c: Context, v: Boolean) = sp(c).edit().putBoolean("shareLive", v).apply()
+
     fun name(c: Context) = sp(c).getString("name", "")!!
     fun setName(c: Context, v: String) = sp(c).edit().putString("name", v.trim()).apply()
 

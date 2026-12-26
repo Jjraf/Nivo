@@ -32,6 +32,7 @@ private fun Nav() {
     val ctx = LocalContext.current
     var screen by remember { mutableIntStateOf(if (Prefs.activeId(ctx) != 0L) RECORD else HOME) }
     LaunchedEffect(Unit) {
+        if (Cloud.signedIn(ctx)) Cloud.start(ctx)
         Updater.check(ctx)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MapLibrary.cleanup(ctx) }
     }

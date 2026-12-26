@@ -24,9 +24,11 @@ import com.mapbox.maps.TilesetDescriptorOptions
 import com.mapbox.maps.extension.style.expressions.generated.Expression
 import com.mapbox.maps.extension.style.layers.addLayer
 import com.mapbox.maps.extension.style.layers.addLayerBelow
+import com.mapbox.maps.extension.style.layers.generated.circleLayer
 import com.mapbox.maps.extension.style.layers.generated.lineLayer
 import com.mapbox.maps.extension.style.layers.generated.rasterLayer
 import com.mapbox.maps.extension.style.layers.generated.symbolLayer
+import com.mapbox.maps.extension.style.layers.properties.generated.CirclePitchAlignment
 import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
 import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
 import com.mapbox.maps.extension.style.layers.properties.generated.SymbolPlacement
@@ -71,6 +73,8 @@ fun NivoMap(
     ski: String? = null,
     /** GeoJSON from routeJson. */
     route: String? = null,
+    /** GeoJSON from friendsJson. */
+    friends: String? = null,
     center: Point? = null,
     /** Zoom to show all of these. */
     fit: List<Point> = emptyList(),
@@ -121,6 +125,7 @@ fun NivoMap(
     }
     LaunchedEffect(style, ski) { style?.getSourceAs<GeoJsonSource>("ski")?.data(ski ?: EMPTY) }
     LaunchedEffect(style, route) { style?.getSourceAs<GeoJsonSource>("route")?.data(route ?: EMPTY) }
+    LaunchedEffect(style, friends) { style?.getSourceAs<GeoJsonSource>("friends")?.data(friends ?: EMPTY) }
     LaunchedEffect(style, threeD) {
         val s = style ?: return@LaunchedEffect
         if (threeD) s.setTerrain(terrain("dem") { exaggeration(1.3) }) else s.setStyleTerrain(Value.nullValue())
@@ -229,6 +234,34 @@ private fun addNivoLayers(s: Style) {
         lineCap(LineCap.ROUND)
         lineJoin(LineJoin.ROUND)
     })
+    s.addSource(geoJsonSource("friends") { data(EMPTY) })
+    s.addLayer(circleLayer("friend-dots", "friends") {
+        circleRadius(15.0)
+        circleColor("#F5B95C")
+        circleStrokeColor("#0B1416")
+        circleStrokeWidth(2.5)
+        circleEmissiveStrength(1.0)
+        circlePitchAlignment(CirclePitchAlignment.VIEWPORT)
+    })
+    s.addLayer(symbolLayer("friend-initials", "friends") {
+        textField(Expression.get("initials"))
+        textSize(13.0)
+        textColor("#2A1A05")
+        textFont(listOf("DIN Pro Bold", "Arial Unicode MS Bold"))
+        textAllowOverlap(true)
+        textIgnorePlacement(true)
+        textEmissiveStrength(1.0)
+    })
+    s.addLayer(symbolLayer("friend-names", "friends") {
+        textField(Expression.get("label"))
+        textSize(13.0)
+        textOffset(listOf(0.0, 2.0))
+        textColor("#FFFFFF")
+        textHaloColor("#0B1416")
+        textHaloWidth(1.6)
+        textAllowOverlap(true)
+        textEmissiveStrength(1.0)
+    })
     s.addLayer(symbolLayer("ski-names", "ski") {
         symbolPlacement(SymbolPlacement.LINE)
         textField(Expression.get("name"))
@@ -242,6 +275,18 @@ private fun addNivoLayers(s: Style) {
 }
 
 private fun hex(kind: Int) = when (kind) { 1 -> "#A0C8FE"; 2 -> "#F5B95C"; else -> "#8AA0A6" }
+
+/** Friends who are recording, as dots with their initials. */
+fun friendsJson(friends: List<Friend>): String? {
+    val live = friends.filter { it.live }
+    if (live.isEmpty()) return null
+    return live.joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { f ->
+        val sp = f.spot!!
+        val initials = f.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "?" }
+        val label = org.json.JSONObject.quote(f.name.substringBefore(" ") + (if (sp.state.isNotBlank()) " · " + sp.state else ""))
+        """{"type":"Feature","properties":{"initials":${org.json.JSONObject.quote(initials)},"label":$label},"geometry":{"type":"Point","coordinates":[${sp.lon},${sp.lat}]}}"""
+    }
+}
 
 /** A recording as coloured lines, thinned so a whole day stays quick to draw. */
 fun routeJson(chunks: List<List<Pt>>, stats: Stats): String {

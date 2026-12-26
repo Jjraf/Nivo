@@ -180,6 +180,8 @@ class RecordService : Service() {
         writer = null
         val finished = if (id != 0L) id else Prefs.activeId(this)
         if (finished != 0L && Days.load(this, finished).sumOf { it.size } < 2) Days.delete(this, finished)
+        Cloud.stopSharing(this)
+        if (finished != 0L) runCatching { Days.list(this, 0).firstOrNull { it.id == finished }?.let { Cloud.uploadDay(this, it) } }
         Prefs.setActive(this, 0, false)
         id = 0
         chunks.clear()
@@ -220,6 +222,29 @@ class RecordService : Service() {
             speed = p.speed, accuracy = p.acc, lastFix = System.currentTimeMillis(), recordedMs = recordedMs()
         )
         publish()
+        shareWithFriends(p, chunk)
+    }
+
+    private var resortName = ""
+    private var resortCheckedAt = 0L
+
+    /** Friends see a dot on their map: on a lift, on a run, or stopped. */
+    private fun shareWithFriends(p: Pt, chunk: List<Pt>) {
+        if (!Cloud.signedIn(this)) return
+        val before = chunk.getOrNull(chunk.size - 20)
+        val state = when {
+            before == null -> ""
+            p.alt - before.alt > 4 -> "on a lift"
+            before.alt - p.alt > 4 -> "on a run"
+            p.speed < 1 -> "stopped"
+            else -> ""
+        }
+        if (System.currentTimeMillis() - resortCheckedAt > 10 * 60_000L) {
+            resortCheckedAt = System.currentTimeMillis()
+            resortName = Resorts.saved(this).minByOrNull { Tracks.meters(p, Pt(0, it.lat, it.lon, 0.0, 0.0, 0.0)) }
+                ?.takeIf { Tracks.meters(p, Pt(0, it.lat, it.lon, 0.0, 0.0, 0.0)) < 8000 }?.name.orEmpty()
+        }
+        Cloud.share(this, p, state, resortName)
     }
 
     private fun recordedMs() = chunks.sumOf { if (it.size < 2) 0L else it.last().t - it.first().t }

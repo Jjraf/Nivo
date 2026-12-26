@@ -75,6 +75,7 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
     var skiError by remember { mutableStateOf<String?>(null) }
     var dayData by remember { mutableStateOf<Pair<List<List<Pt>>, Stats>?>(null) }
     var camera by remember { mutableStateOf<CameraTarget?>(startCamera(ctx)) }
+    val social by Cloud.state.collectAsState()
 
     val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = false))
     val screen = LocalConfiguration.current.screenHeightDp.dp
@@ -158,7 +159,7 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
                                 )
                                 t == 0 -> LogbookContent(refresh + live.id.hashCode(), onOpen = { day = it }, onRecord = onRecord, onPlan = { tab = 1 }, onImported = { refresh++ })
                                 t == 1 -> GuideContent(onOpen = { resort = it }, onSearchOpen = { expand() })
-                                else -> FriendsContent(refresh)
+                                else -> FriendsContent(refresh, onLocate = { camera = CameraTarget(Point.fromLngLat(it.lon, it.lat), 15.0); half() })
                             }
                         }
                     }
@@ -169,7 +170,7 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
                         NivoMap(
                             Modifier.fillMaxSize(), look, threeD && resort != null,
                             ski = if (showSki && resort != null) ski?.geoJson else null,
-                            route = route, fit = fit, showMe = RecordService.hasLocation(ctx),
+                            route = route, friends = friendsJson(social.friends), fit = fit, showMe = RecordService.hasLocation(ctx),
                             camera = camera, bottomInset = inset, north = north, onBearing = { bearing = it }
                         )
                     } else Box(Modifier.fillMaxSize().background(Color(0xFF26353F)))

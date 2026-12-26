@@ -269,7 +269,7 @@ fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit,
         onDismissRequest = { deleting = false },
         title = { Text("Delete this day?") },
         text = { Text("The recording is only on this phone, so it can't be brought back.") },
-        confirmButton = { TextButton(onClick = { Days.delete(ctx, id); onDeleted() }) { Text("Delete", color = N.Red) } },
+        confirmButton = { TextButton(onClick = { Days.delete(ctx, id); Cloud.removeDay(ctx, id); onDeleted() }) { Text("Delete", color = N.Red) } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Keep") } }
     )
 }
@@ -279,53 +279,3 @@ private fun Legend(c: Color, text: String) = Row(verticalAlignment = Alignment.C
     Box(Modifier.size(10.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(6.dp)); Text(text, color = N.Sub, fontSize = 15.sp)
 }
 
-/** Leaderboards. Only you for now: friends need an online server. */
-@Composable
-fun FriendsContent(reload: Int) {
-    val ctx = LocalContext.current
-    val u = remember { units(ctx) }
-    var days by remember { mutableStateOf<List<DaySummary>>(emptyList()) }
-    var board by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reload) { days = withContext(Dispatchers.IO) { Days.list(ctx, Prefs.activeId(ctx)) } }
-    val boards = listOf("Days", "Vertical", "Daily Vertical", "Runs", "Time", "Distance", "Daily Distance", "Speed")
-    val titles = listOf("Days on Mountain", "Total Vertical", "Most Vertical in a Day", "Runs", "Time on Mountain", "Total Distance", "Longest Day", "Top Speed")
-    val value: String? = if (days.isEmpty()) null else when (board) {
-        0 -> "${days.size}"
-        1 -> u.height(days.sumOf { it.vertical })
-        2 -> u.height(days.maxOf { it.vertical })
-        3 -> "${days.sumOf { it.runs }}"
-        4 -> duration(days.sumOf { it.recordedMs })
-        5 -> u.distance(days.sumOf { it.distance })
-        6 -> u.distance(days.maxOf { it.distance })
-        else -> u.speed(days.maxOf { it.maxSpeed })
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item {
-            SheetHeader("Friends")
-        }
-        item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                boards.forEachIndexed { i, b -> Pill(b, board == i) { board = i } }
-            }
-        }
-        item { Text(titles[board], fontSize = 28.sp, fontWeight = FontWeight.SemiBold) }
-        item {
-            if (value == null) Text(
-                "Now would be an easy time to take the lead! Get out there and put some points on the board.",
-                fontSize = 19.sp, color = N.Sub, lineHeight = 26.sp
-            ) else NCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("1", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = N.Blue)
-                    Spacer(Modifier.width(16.dp))
-                    Avatar(Prefs.name(ctx), 40.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(Prefs.name(ctx).ifBlank { "You" }, Modifier.weight(1f), fontSize = 20.sp)
-                    Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        item {
-            Text("Friends are coming soon. For now, leaderboards show your own stats.", fontSize = 15.sp, color = N.Faint)
-        }
-    }
-}

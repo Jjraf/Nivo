@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
 fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val live by RecordService.live.collectAsState()
+    val social by Cloud.state.collectAsState()
     val u = remember { units(ctx) }
     var denied by remember { mutableStateOf(false) }
     var finishing by remember { mutableStateOf(false) }
@@ -92,7 +93,7 @@ fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit, onSettings: () -> U
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (mapReady(ctx) && (live.recording || RecordService.hasLocation(ctx))) {
                     NivoMap(
-                        Modifier.fillMaxSize(), look, ski = if (showSki) ski else null, route = route, showMe = true, follow = follow,
+                        Modifier.fillMaxSize(), look, ski = if (showSki) ski else null, route = route, friends = friendsJson(social.friends), showMe = true, follow = follow,
                         north = north, onBearing = { bearing = it }
                     )
                 } else Box(Modifier.fillMaxSize().background(Color(0xFF26353F)))
