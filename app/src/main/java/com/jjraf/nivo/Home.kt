@@ -78,8 +78,9 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
     fun collapse() = scope.launch { runCatching { sheet.bottomSheetState.partialExpand() } }
     fun expand() = scope.launch { runCatching { sheet.bottomSheetState.expand() } }
 
-    BackHandler(resort != null || day != 0L || tab != 0 || low) {
+    BackHandler(resort != null || day != 0L || tab != 0 || low || expanded) {
         when {
+            expanded -> collapse()
             low -> low = false
             day != 0L -> day = 0
             resort != null -> resort = null
