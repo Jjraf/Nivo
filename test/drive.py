@@ -24,7 +24,8 @@ def tap(text, tries=8):
         b = find(text)
         if not b and find("Wait"): b = find("Wait"); adb("shell", "input", "tap", str((b[0]+b[2])//2), str((b[1]+b[3])//2)); continue
         if b:
-            adb("shell", "input", "tap", str((b[0]+b[2])//2), str((b[1]+b[3])//2)); time.sleep(1.5); return
+            x, y = str((b[0]+b[2])//2), str((b[1]+b[3])//2)
+            print("TAP", text, b, adb("shell", "input", "swipe", x, y, x, y, "90"), flush=True); time.sleep(2); return
         time.sleep(1.5)
     shot("missing-" + text.replace(" ", "_")); print("TEXTS", re.findall(r'text="([^"]+)"', ui())); fail(f"no '{text}' on screen")
 def shot(name):
@@ -50,7 +51,10 @@ adb("shell", "settings", "put", "secure", "location_mode", "3")
 lat, lon, alt = 46.2100, -74.5850, 300.0
 fix(lat, lon, alt)
 adb("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(8); alive(); shot("1-logbook")
-tap("Record"); time.sleep(6); alive(); shot("2-before")
+tap("Record"); time.sleep(6); alive()
+print("FOCUS", [l.strip() for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l], adb("shell", "wm", "size"))
+if not find("Start"): print("RETRY"); tap("Guide"); shot("2a-guide"); print("TEXTS", re.findall(r'text="([^"]+)"', ui())); tap("Record"); time.sleep(5)
+shot("2-before")
 tap("Start"); time.sleep(3)
 def leg(secs, dlat, dalt):
     global lat, alt
