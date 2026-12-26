@@ -275,7 +275,8 @@ object TrailArt {
             }
             fun len(wy: Way) = wy.pts.zipWithNext { a, b -> hypot(a[0] - b[0], (a[1] - b[1]) * 0.7) }.sum()
             for (l in lifts.sortedByDescending(::len)) {
-                val name = l.tags.optString("name").ifBlank { continue }
+                val name = l.tags.optString("name")
+                if (name.isBlank()) continue
                 val top = listOf(tex(l.pts.first()), tex(l.pts.last())).minBy { proj(it)[1] }
                 val p = proj(top, 10f)
                 if (!hidden(floatArrayOf(p[0], p[1] + 10), top[1])) text(p[0] + 8, p[1] - 6, name, 20f, Color.rgb(158, 20, 20))
