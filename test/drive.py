@@ -1,5 +1,6 @@
 """Drives Nivo on an emulator: records two fake runs, finishes, looks at the Guide. Screenshots go to the log as base64."""
 import base64, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
 from io import BytesIO
 from PIL import Image
 
@@ -14,11 +15,21 @@ def ui():
         if "<node" in x: return x
         time.sleep(1)
     return ""
+def matches(pattern):
+    """Places of every text matching the pattern. A label without a size counts as its nearest sized parent."""
+    out = []
+    def walk(node, box):
+        b = [int(v) for v in re.findall(r"-?\d+", node.get("bounds", ""))]
+        if len(b) == 4 and b[2] > b[0] and b[3] > b[1]: box = b
+        if box and re.fullmatch(pattern, node.get("text", "")): out.append(box)
+        for c in node: walk(c, box)
+    x = ui()
+    if x: walk(ET.fromstring(x[x.index("<?xml") if "<?xml" in x else x.index("<hier"):x.rindex(">") + 1].encode()), None)
+    return out
 def find(text):
-    for m in re.finditer(r'<node [^>]*>', ui()):
-        n = m.group(0)
-        if f'text="{text}"' in n:
-            return [int(v) for v in re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()]
+    m = matches(re.escape(text))
+    return m[0] if m else None
+def tap_box(b): adb("shell", "input", "tap", str((b[0]+b[2])//2), str((b[1]+b[3])//2))
 def tap(text, tries=8):
     for _ in range(tries):
         b = find(text)
@@ -52,8 +63,6 @@ lat, lon, alt = 46.2100, -74.5850, 300.0
 fix(lat, lon, alt)
 adb("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(8); alive(); shot("1-logbook")
 tap("Record"); time.sleep(6); alive()
-print("FOCUS", [l.strip() for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l], adb("shell", "wm", "size"))
-if not find("Start"): print("RETRY"); tap("Guide"); shot("2a-guide"); print("TEXTS", re.findall(r'text="([^"]+)"', ui())); tap("Record"); time.sleep(5)
 shot("2-before")
 tap("Start"); time.sleep(3)
 def leg(secs, dlat, dalt):
@@ -69,8 +78,7 @@ if not find("Finish"): fail("recording did not continue after a kill")
 leg(10, 0, 0); leg(45, 0.00006, 2.5); leg(12, 0, 0)
 adb("shell", "input", "keyevent", "SLEEP"); leg(25, -0.00011, -4.5); leg(12, 0, 0)   # screen off
 adb("shell", "input", "keyevent", "WAKEUP"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(3); shot("5-second-run")
-tap("Finish"); b = [m for m in re.finditer(r'text="Finish"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui())]
-g = [int(v) for v in b[-1].groups()]; adb("shell", "input", "tap", str((g[0]+g[2])//2), str((g[1]+g[3])//2)); time.sleep(4); alive(); shot("6-logbook")
+tap("Finish"); tap_box(matches("Finish")[-1]); time.sleep(4); alive(); shot("6-logbook")
 x = ui(); print("LOGBOOK", re.findall(r'text="([^"]+)"', x))
 row = re.search(r'text="(\d+ runs · [^"]+)"', x)
 if not row: fail("no saved day")
@@ -78,10 +86,10 @@ tap(row.group(1)); time.sleep(8); alive(); shot("7-day")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(1); tap("Guide"); shot("8-guide")
 tap("Find a resort"); adb("shell", "input", "text", "Mont%sTremblant"); adb("shell", "input", "keyevent", "ENTER"); time.sleep(7); alive(); shot("9-search")
 t = [s for s in re.findall(r'text="([^"]+)"', ui())]; print("RESULTS", t)
-hits = [m for m in re.finditer(r'<node [^>]*text="[^"]*Tremblant[^"]*"[^>]*>', ui())][1:]
+hits = matches(".*Tremblant.*")
+hits = [h for h in hits if h[1] > 700]
 if hits:
-    g = [int(v) for v in re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', hits[0].group(0)).groups()]
-    adb("shell", "input", "tap", str((g[0]+g[2])//2), str((g[1]+g[3])//2)); time.sleep(25); alive(); shot("10-resort")
+    tap_box(hits[0]); time.sleep(25); alive(); shot("10-resort")
     print("RESORT", re.findall(r'text="([^"]+)"', ui()))
     tap("Satellite"); tap("3D"); time.sleep(12); alive(); shot("11-satellite-3d"); tap("Save resort"); adb("shell", "input", "keyevent", "BACK"); time.sleep(5); shot("12-saved")
 logs(); print("TEST PASSED")
