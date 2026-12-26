@@ -1,0 +1,13 @@
+name: Probe
+on:
+  push:
+    branches: [probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q libcairo2 fonts-dejavu-core >/dev/null && pip install -q numpy pillow cairocffi
+      - run: python3 test/trailart.py Tremblant
+      - uses: actions/upload-artifact@v4
+        with: { name: art, path: trailart.jpg }
