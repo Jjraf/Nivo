@@ -53,7 +53,7 @@ fun FriendsContent(reload: Int, onLocate: (Spot) -> Unit) {
 
     fun run(block: suspend () -> Unit) = scope.launch {
         busy = true; message = null
-        runCatching { block() }.onFailure { message = (it.message ?: "Something went wrong").replaceFirstChar(Char::uppercase) + "." }
+        runCatching { block() }.onFailure { message = Cloud.explain(it).ifBlank { null } }
         busy = false
     }
 
@@ -85,11 +85,19 @@ fun FriendsContent(reload: Int, onLocate: (Spot) -> Unit) {
                     Modifier.padding(top = 6.dp, bottom = 16.dp), color = N.Sub, fontSize = 16.sp
                 )
                 BigButton(if (busy) "Signing in…" else "Sign in with Google", Modifier.fillMaxWidth()) {
-                    val activity = ctx as? android.app.Activity ?: return@BigButton
-                    if (!busy) run { Cloud.signIn(activity) }
+                    val activity = generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.firstOrNull { it is android.app.Activity } as? android.app.Activity
+                    if (activity == null) message = "Sign-in couldn't open. Restart Nivo and try again."
+                    else if (!busy) run { Cloud.signIn(activity) }
                 }
+                message?.let { Text(it, Modifier.padding(top = 12.dp), color = N.AmberText, fontSize = 15.sp) }
             }
         } else {
+            social.problem?.let { p -> item {
+                NCard {
+                    Text(p, color = N.AmberText, fontSize = 16.sp)
+                    TextButton({ Cloud.setUp(ctx) }) { Text("Try again") }
+                }
+            } }
             item {
                 NCard {
                     Text("Your friend code", color = N.Sub, fontSize = 15.sp)

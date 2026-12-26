@@ -14,6 +14,7 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.database.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /** Where a friend is right now, while they record. */
@@ -35,7 +36,9 @@ data class Social(
     val code: String = "",
     val friends: List<Friend> = emptyList(),
     val requests: List<Request> = emptyList(),
-    val sent: List<Request> = emptyList()
+    val sent: List<Request> = emptyList(),
+    /** Why something didn't work, shown on the Friends tab. */
+    val problem: String? = null
 )
 
 /**
@@ -92,8 +95,29 @@ object Cloud {
         val google = GoogleIdTokenCredential.createFrom(cred.data)
         auth.signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await()
         if (Prefs.name(c).isBlank()) Prefs.setName(c, google.givenName ?: google.displayName ?: "")
-        ensureProfile(c)
         start(c)
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /** Plain words for what went wrong. */
+    fun explain(e: Throwable): String {
+        val m = e.message.orEmpty()
+        return when {
+            e is androidx.credentials.exceptions.GetCredentialCancellationException -> ""
+            e is androidx.credentials.exceptions.NoCredentialException -> "No Google account was found on this phone. Add one in the phone's settings, then try again."
+            "ermission" in m || "denied" in m -> "The friends database refused access. Publish the database rules in Firebase, then try again."
+            "network" in m.lowercase() -> "No internet connection. Try again when you're online."
+            m.isNotBlank() -> m.replaceFirstChar(Char::uppercase).trimEnd('.') + "."
+            else -> "Sign-in didn't work (${e.javaClass.simpleName})."
+        }
+    }
+
+    /** Sets up your name and friend code if they're missing. */
+    fun setUp(c: Context) = scope.launch {
+        runCatching { ensureProfile(c) }
+            .onSuccess { _state.value = _state.value.copy(problem = null) }
+            .onFailure { _state.value = _state.value.copy(problem = explain(it)) }
     }
 
     fun signOut(c: Context) {
@@ -227,6 +251,7 @@ object Cloud {
         val me = uid(c) ?: return
         if (listeners.isNotEmpty()) return
         _state.value = _state.value.copy(signedIn = true)
+        setUp(c)
         listeners += on(db.child("users/$me")) { s ->
             _state.value = _state.value.copy(name = s.child("name").getValue(String::class.java) ?: "", code = s.child("code").getValue(String::class.java) ?: "")
         }
