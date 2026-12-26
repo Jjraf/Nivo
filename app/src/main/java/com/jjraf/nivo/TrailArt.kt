@@ -297,7 +297,8 @@ object TrailArt {
                 val p = proj(at)
                 if (!hidden(p, at[1])) text(p[0], p[1] - 40, pk.name.uppercase(), 30f, Color.rgb(15, 41, 84), center = true)
             }
-            val cropped = Bitmap.createBitmap(bmp, 0, 0, W, max(front, 50))
+            val top = max(0, (ymin.minOrNull() ?: 0) - 110).coerceAtMost(max(front - 50, 0))
+            val cropped = Bitmap.createBitmap(bmp, 0, top, W, max(front - top, 50))
             file.outputStream().use { cropped.compress(Bitmap.CompressFormat.JPEG, 88, it) }
             cropped.recycle(); bmp.recycle()
         }

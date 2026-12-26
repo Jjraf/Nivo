@@ -251,4 +251,5 @@ def draw_view(k, hz0, base, pistes, lifts, water, peaks, Z, latc, W, out):
     fs.flush()
     img = np.frombuffer(bytes(buf), np.uint8).reshape(H, W, 4)[..., [2, 1, 0]]
     bottom = int(yfront.min())  # the highest point of the front edge, so no gap shows below
-    Image.fromarray(np.ascontiguousarray(img[:bottom])).save(out, quality=86)
+    top = max(0, int(ymin.min()) - 110)  # a strip of sky above the highest peak
+    Image.fromarray(np.ascontiguousarray(img[top:bottom])).save(out, quality=86)
