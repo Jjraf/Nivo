@@ -103,10 +103,10 @@ adb("shell", "input", "swipe", "540", "1700", "540", "500", "400"); time.sleep(3
 adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
 tap("Map options"); tap("Satellite"); time.sleep(12); shot("10b-satellite")
 tap("3D"); time.sleep(10); alive(); shot("11-satellite-3d")
-for _ in range(6): adb("shell", "input", "swipe", "540", "1450", "540", "2000", "250"); time.sleep(1)
 for _ in range(8):
     if find("Save resort"): break
-    adb("shell", "input", "swipe", "540", "1500", "540", "2100", "300"); time.sleep(1.5)
+    if find("Show Mont Tremblant Resort"): tap("Show Mont Tremblant Resort"); time.sleep(2); continue
+    adb("shell", "input", "swipe", "540", "1650", "540", "1900", "400"); time.sleep(1.5)
 tap("Save resort"); tap("Paper Map"); time.sleep(5); shot("11a-papermap-loading")
 t0 = time.time()
 while time.time() - t0 < 150 and not find("Trail map") and not find("Couldn't get this trail map"): time.sleep(5)
