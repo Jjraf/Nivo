@@ -60,9 +60,16 @@ class Weather(val hours: List<Hour>, val days: List<WDay>, offsetSeconds: Int) {
     fun gustNext24() = hours.filter { it.t.isAfter(now) && it.t.isBefore(now.plusHours(24)) }.maxOfOrNull { it.gust } ?: 0.0
 
     companion object {
-        fun severity(code: Int) = when (code) {
-            in 95..99 -> 9; in 71..77, 85, 86 -> 8; in 61..67, 80..82 -> 7; in 51..57 -> 6
-            45, 48 -> 5; 3 -> 4; 2 -> 3; 1 -> 2; else -> 1
+        fun severity(code: Int) = when {
+            code >= 95 -> 9
+            code in 71..77 || code == 85 || code == 86 -> 8
+            code in 61..67 || code in 80..82 -> 7
+            code in 51..57 -> 6
+            code == 45 || code == 48 -> 5
+            code == 3 -> 4
+            code == 2 -> 3
+            code == 1 -> 2
+            else -> 1
         }
 
         fun load(c: Context, r: Resort): Weather {
