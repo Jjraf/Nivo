@@ -48,7 +48,7 @@ object MapLibrary {
             }
             Loaded(entry.views, true)
         } else {
-            step("Drawing the trail map. Only the first time, this takes a moment…")
+            step("Drawing the trail map. This can take a few seconds…")
             Loaded(TrailArt.draw(r, { v -> file(c, r, v) }), false)
         }
         meta(c, r).writeText(JSONObject().put("views", JSONArray(loaded.views)).put("library", loaded.fromLibrary).toString())

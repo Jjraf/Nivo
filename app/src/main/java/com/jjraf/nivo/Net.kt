@@ -6,7 +6,7 @@ import java.net.URLEncoder
 
 /** Small HTTP helper for the free, keyless services Nivo reads from. */
 object Net {
-    private val AGENT = "Nivo/${BuildConfig.VERSION_NAME} (personal ski tracker; github.com/Jjraf)"
+    private val AGENT = "Nivo/${BuildConfig.VERSION_NAME} (Android ski tracker)"
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 

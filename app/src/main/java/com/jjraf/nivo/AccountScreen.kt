@@ -94,8 +94,6 @@ private fun AccountMain(go: (Page) -> Unit) {
                     Text("v${Updater.currentVersion}", fontSize = 24.sp, color = N.Sub)
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text("Your own ski tracker. No ads, no subscriptions, and your days stay on this phone.", fontSize = 18.sp, color = N.Sub)
         }
         item {
             Spacer(Modifier.height(8.dp))
@@ -210,8 +208,8 @@ private fun SettingsPage() {
                 Divider()
                 SwitchRow("Keep screen on", "While the recording screen is open. Uses more battery.", screenOn) { screenOn = it; Prefs.setKeepScreenOn(ctx, it) }
                 Divider()
-                if (background) TapRow("Record with the screen off", "Allowed. Nivo keeps recording in your pocket.") {}
-                else TapRow("Record with the screen off", "Tap to allow, or your phone may stop the recording to save battery.", N.AmberText) {
+                if (background) TapRow("Record with the screen off", "Allowed. Recording continues while the screen is off.") {}
+                else TapRow("Record with the screen off", "Not allowed yet. Tap to let Nivo record while the screen is off.", N.AmberText) {
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) }
                 }
             }
@@ -236,7 +234,7 @@ private fun SettingsPage() {
             Group("Trail maps") {
                 TapRow(
                     "Trail maps on this phone · ${"%.0f".format(mapBytes / 1_048_576.0)} MB",
-                    "Maps you open stay for 30 days without signal. Saved resorts keep theirs. Tap to delete them all now."
+                    "Opened maps are kept offline for 30 days; saved resorts keep theirs. Tap to delete all."
                 ) { MapLibrary.clear(ctx); mapBytes = 0 }
             }
         }
@@ -254,7 +252,7 @@ private fun SettingsPage() {
             text = {
                 OutlinedTextField(
                     draft, { draft = it }, singleLine = true, label = { Text("Read-only token") },
-                    supportingText = { Text("Must cover the Nivo repo. Only used to download updates.") },
+                    supportingText = { Text("Used to download app updates and trail maps.") },
                     visualTransformation = PasswordVisualTransformation()
                 )
             },

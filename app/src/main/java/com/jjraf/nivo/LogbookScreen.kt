@@ -93,7 +93,7 @@ fun LogbookContent(reload: Int, onOpen: (Long) -> Unit, onRecord: () -> Unit, on
         if (days != null && days.orEmpty().isEmpty()) {
             item { Text("Days you track with Nivo will appear here. In the meantime …", fontSize = 20.sp, lineHeight = 26.sp) }
             item {
-                SetupCard(Icons.Filled.LocationOn, "Get Ready to Record", "Grant permissions so there's no fuss when you're at the ski resort.", done = ready) {
+                SetupCard(Icons.Filled.LocationOn, "Get Ready to Record", "Allow location access before you head to the resort.", done = ready) {
                     if (!RecordService.hasLocation(ctx)) {
                         ask.launch(buildList {
                             add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -325,7 +325,7 @@ fun FriendsContent(reload: Int) {
             }
         }
         item {
-            Text("Friends need an online server, which Nivo doesn't have yet. These boards show your own stats.", fontSize = 15.sp, color = N.Faint)
+            Text("Friends are coming soon. For now, leaderboards show your own stats.", fontSize = 15.sp, color = N.Faint)
         }
     }
 }

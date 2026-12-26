@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 import cairocffi as cairo
 
-UA = {"User-Agent": "Nivo/1.0 (personal ski tracker trail-map library)"}
+UA = {"User-Agent": "Nivo/1.0 (trail map library)"}
 
 def get(u, data=None, tries=4):
     for i in range(tries):

@@ -1,6 +1,6 @@
 # Nivo
 
-A personal Android ski tracker. **Keep this repo private.**
+An Android ski tracker. **Keep this repo private.**
 
 ## What it does
 

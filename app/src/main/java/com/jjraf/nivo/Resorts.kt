@@ -88,7 +88,7 @@ object Resorts {
         if (!RecordService.hasLocation(c)) error("Nivo doesn't have location access yet")
         val lm = c.getSystemService(LocationManager::class.java)
         val here = lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
-            ?: error("your phone doesn't know where it is yet")
+            ?: error("your location isn't available yet")
         val cache = File(c.cacheDir, "nearby.json")
         runCatching {
             val j = JSONObject(cache.readText())
