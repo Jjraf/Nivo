@@ -1,6 +1,6 @@
 name: Trail map library
 # Draws painted trail maps for every ski area in a region and keeps them in the "maps" release,
-# which Nivo reads. Run it from the Actions tab, or push to the "maps" branch (region in maps/region.txt).
+# which Nivo reads. Run it from the Actions tab, or push to the "draw-maps" branch (region in maps/region.txt).
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,7 @@ on:
         options: [east, west, alps, test]
         default: east
   push:
-    branches: [maps]
+    branches: [draw-maps]
   schedule:
     - cron: "17 7 2 * *"   # once a month, to pick up new trails
 concurrency: { group: maps, cancel-in-progress: false }
