@@ -193,8 +193,12 @@ fun ResortScreen(r: Resort, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Box(Modifier.padding(horizontal = 12.dp)) { TopRow(r.name, onBack) }
         if (mapReady(ctx)) {
+            val fit = remember(ski) {
+                ski?.box?.takeIf { it.size == 4 }
+                    ?.let { listOf(Point.fromLngLat(it[0], it[1]), Point.fromLngLat(it[2], it[3])) }.orEmpty()
+            }
             NivoMap(
-                Modifier.fillMaxWidth().weight(1f), look, threeD, ski?.geoJson,
+                Modifier.fillMaxWidth().weight(1f), look, threeD, ski?.geoJson, fit = fit,
                 center = Point.fromLngLat(r.lon, r.lat), showMe = RecordService.hasLocation(ctx), follow = follow
             )
         } else {
@@ -230,7 +234,8 @@ fun ResortScreen(r: Resort, onBack: () -> Unit) {
                     }
                     if (isSaved) OutlinedButton(onClick = change) { Text("Remove") }
                     else Button(onClick = change) { Text("Save resort") }
-                    if (mapReady(ctx)) {
+                    // The satellite photos come from a free service that isn't for bulk downloads.
+                    if (mapReady(ctx) && look != MapLook.Satellite) {
                         val done = remember(look, progress) { Offline.has(ctx, r, look) }
                         OutlinedButton(enabled = progress == null, onClick = {
                             progress = 0
@@ -252,7 +257,8 @@ fun ResortScreen(r: Resort, onBack: () -> Unit) {
             item {
                 TextButton(onClick = { load(true) }) { Text("Refresh lifts and trails") }
                 Text(
-                    "Lifts and trails © OpenStreetMap contributors. Check signs on the mountain for what's open.",
+                    "Lifts and trails © OpenStreetMap contributors. Satellite: EOxCloudless (cloudless.eox.at), contains modified " +
+                        "Copernicus Sentinel data 2024. Check signs on the mountain for what's open.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

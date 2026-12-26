@@ -8,6 +8,7 @@ A personal Android ski tracker. **Keep this repo private.**
 - **Runs and lifts:** `Tracks.kt` splits a day by smoothed altitude. A 15 m reversal ends a run or lift. Raise `STATS_VERSION` in `Days.kt` when changing it.
 - **Logbook:** season totals, then each day with stats, route, altitude and run list. GPX export.
 - **Map:** Mapbox (dark, topo, satellite, 3D), token from the `MAPBOX_TOKEN` repo secret. Without it the app still records.
+- **Satellite:** Sentinel-2 photos from EOxCloudless (free for non-commercial use). Mapbox satellite needs a card on the account.
 - **Guide:** resort search (Nominatim), lifts and trails (Overpass, kept on the phone), snow forecast (Open-Meteo), offline map downloads.
 - Recordings stay on the phone (`files/days/*.csv`). Uninstalling Nivo deletes them.
 

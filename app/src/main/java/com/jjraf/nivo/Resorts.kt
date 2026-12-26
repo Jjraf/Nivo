@@ -16,7 +16,7 @@ data class Resort(val name: String, val place: String, val lat: Double, val lon:
 data class SnowDay(val date: String, val snowCm: Double, val gustKmh: Double, val high: Double, val low: Double)
 
 /** Lifts and trails ready to draw, plus what's in them. */
-data class SkiMap(val geoJson: String, val lifts: Int, val trails: Int)
+data class SkiMap(val geoJson: String, val lifts: Int, val trails: Int, /** west, south, east, north */ val box: List<Double>)
 
 /** Resort list, forecasts (Open-Meteo) and lifts and trails (OpenStreetMap). All free, no account. */
 object Resorts {
@@ -82,7 +82,11 @@ object Resorts {
                 "relation[\"site\"=\"piste\"][\"name\"]$around;);out center tags 40;"
         )
         val me = Pt(0, lat0, lon0, 0.0, 0.0, 0.0)
-        return elements(json).mapNotNull { e ->
+        return elements(json).filterNot { e ->
+            // Cross-country centres aren't what you want lifts and snow for.
+            Regex("ski de fond|nordic|cross.?country|langlauf|loipe", RegexOption.IGNORE_CASE)
+                .containsMatchIn(e.getJSONObject("tags").getString("name"))
+        }.mapNotNull { e ->
             val at = e.optJSONObject("center") ?: e
             if (!at.has("lat")) return@mapNotNull null
             val lat = at.getDouble("lat")
@@ -140,13 +144,16 @@ object Resorts {
         }
         val text = f.readText()
         val j = JSONObject(text)
-        return SkiMap(text, j.getInt("lifts"), j.getInt("trails"))
+        val box = j.optJSONArray("box")
+        return SkiMap(text, j.getInt("lifts"), j.getInt("trails"), box?.let { b -> (0 until b.length()).map { b.getDouble(it) } }.orEmpty())
     }
 
     private fun toGeoJson(json: String, northAmerica: Boolean): String {
         val features = JSONArray()
         val names = HashSet<String>()
         var lifts = 0
+        val lons = ArrayList<Double>()
+        val lats = ArrayList<Double>()
         for (e in elements(json)) {
             val geometry = e.optJSONArray("geometry") ?: continue
             val tags = e.getJSONObject("tags")
@@ -157,6 +164,8 @@ object Resorts {
             for (i in 0 until geometry.length()) {
                 val p = geometry.optJSONObject(i) ?: continue
                 line.put(JSONArray().put(p.getDouble("lon")).put(p.getDouble("lat")))
+                lons += p.getDouble("lon")
+                lats += p.getDouble("lat")
             }
             if (line.length() < 2) continue
             features.put(
@@ -168,8 +177,16 @@ object Resorts {
                     )
             )
         }
-        return JSONObject().put("type", "FeatureCollection").put("features", features)
-            .put("lifts", lifts).put("trails", names.size).toString()
+        val out = JSONObject().put("type", "FeatureCollection").put("features", features)
+            .put("lifts", lifts).put("trails", names.size)
+        // The middle 90%, so one far-off trail doesn't zoom the map out.
+        if (lons.size > 1) {
+            lons.sort()
+            lats.sort()
+            fun at(l: List<Double>, q: Double) = l[(q * (l.size - 1)).toInt()]
+            out.put("box", JSONArray().put(at(lons, .05)).put(at(lats, .05)).put(at(lons, .95)).put(at(lats, .95)))
+        }
+        return out.toString()
     }
 
     /** The same difficulty has different colours on each continent. Black trails are pale so they show on a dark map. */

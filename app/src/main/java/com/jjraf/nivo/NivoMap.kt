@@ -22,7 +22,9 @@ import com.mapbox.maps.StylePackLoadOptions
 import com.mapbox.maps.TilesetDescriptorOptions
 import com.mapbox.maps.extension.style.expressions.generated.Expression
 import com.mapbox.maps.extension.style.layers.addLayer
+import com.mapbox.maps.extension.style.layers.addLayerBelow
 import com.mapbox.maps.extension.style.layers.generated.lineLayer
+import com.mapbox.maps.extension.style.layers.generated.rasterLayer
 import com.mapbox.maps.extension.style.layers.generated.symbolLayer
 import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
 import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
@@ -31,6 +33,7 @@ import com.mapbox.maps.extension.style.sources.addSource
 import com.mapbox.maps.extension.style.sources.generated.GeoJsonSource
 import com.mapbox.maps.extension.style.sources.generated.geoJsonSource
 import com.mapbox.maps.extension.style.sources.generated.rasterDemSource
+import com.mapbox.maps.extension.style.sources.generated.rasterSource
 import com.mapbox.maps.extension.style.sources.getSourceAs
 import com.mapbox.maps.extension.style.terrain.generated.setTerrain
 import com.mapbox.maps.extension.style.terrain.generated.terrain
@@ -46,7 +49,8 @@ import kotlin.math.max
 enum class MapLook(val label: String, val uri: String) {
     Dark("Dark", Style.DARK),
     Topo("Topo", Style.OUTDOORS),
-    Satellite("Satellite", Style.SATELLITE_STREETS)
+    /** Free Sentinel-2 photos laid over the dark style, because Mapbox's own need a payment card. */
+    Satellite("Satellite", Style.DARK)
 }
 
 fun mapReady(c: Context) = c.getString(R.string.mapbox_access_token).startsWith("pk.")
@@ -84,7 +88,8 @@ fun NivoMap(
     LaunchedEffect(look) {
         style = null
         view.mapboxMap.loadStyle(look.uri) {
-            if (look == MapLook.Dark) paintDark(it)
+            if (look != MapLook.Topo) paintDark(it)
+            if (look == MapLook.Satellite) addPhotos(it)
             addNivoLayers(it)
             style = it
         }
@@ -147,6 +152,19 @@ private fun paintDark(s: Style) {
             }
         }
     }
+}
+
+private fun addPhotos(s: Style) {
+    s.addSource(rasterSource("photos") {
+        tiles(listOf("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"))
+        tileSize(256)
+        maxzoom(14)
+        attribution("EOxCloudless https://cloudless.eox.at (Contains modified Copernicus Sentinel data 2024)")
+    })
+    // Under the roads and names, over the plain ground colours.
+    val firstRoad = s.styleLayers.firstOrNull { it.type == "line" && ("road" in it.id || "tunnel" in it.id) }?.id
+    val photos = rasterLayer("photos", "photos") { rasterEmissiveStrength(1.0) }
+    if (firstRoad != null) s.addLayerBelow(photos, firstRoad) else s.addLayer(photos)
 }
 
 private fun addNivoLayers(s: Style) {
