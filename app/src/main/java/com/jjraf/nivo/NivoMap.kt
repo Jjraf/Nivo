@@ -137,6 +137,10 @@ private fun paintDark(s: Style) {
                 "building" in id -> set(id, "fill-color", "#46606F")
                 "land" in id || "park" in id -> set(id, "fill-color", "#24433F")
             }
+            "symbol" -> {
+                set(id, "text-color", "#D3DEE2")
+                set(id, "text-halo-color", "#1B2830")
+            }
             "line" -> when {
                 "water" in id -> set(id, "line-color", "#16283F")
                 "road" in id || "bridge" in id || "tunnel" in id || "path" in id -> set(id, "line-color", "#4C626E")

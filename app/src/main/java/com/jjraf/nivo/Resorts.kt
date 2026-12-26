@@ -35,10 +35,24 @@ object Resorts {
         sp(c).edit().putString("list", a.toString()).apply()
     }
 
-    /** Only called when Search is pressed: the service doesn't allow search-as-you-type. */
+    /**
+     * A name usually finds the town, which can be 10 km from the slopes. So ski areas around the best
+     * match come first, the ones sharing its name on top, and the plain matches after them.
+     */
     fun search(text: String): List<Resort> {
+        val places = findPlaces(text)
+        val best = places.firstOrNull() ?: return emptyList()
+        val words = text.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length > 2 && it !in setOf("ski", "mont", "mount", "resort") }
+        val areas = runCatching { skiAreas(best.lat, best.lon, 20_000) }.getOrDefault(emptyList())
+            .sortedByDescending { (r, _) -> words.any { it in r.name.lowercase() } }
+            .map { (r, km) -> r.copy(place = "Ski area, $km km from ${best.name}") }
+        return (areas + places).distinctBy { it.key }
+    }
+
+    /** Only called when Search is pressed: the service doesn't allow search-as-you-type. */
+    private fun findPlaces(text: String): List<Resort> {
         val a = JSONArray(
-            Net.get("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&accept-language=en&q=${Net.enc(text)}")
+            Net.get("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=en&q=${Net.enc(text)}")
         )
         return (0 until a.length()).map { a.getJSONObject(it) }.map {
             val full = it.getString("display_name")
@@ -57,17 +71,25 @@ object Resorts {
         val lm = c.getSystemService(LocationManager::class.java)
         val here = lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
             ?: error("your phone doesn't know where it is yet")
-        val around = "(around:80000,${here.latitude},${here.longitude})"
-        val json = overpass("""[out:json][timeout:30];nwr["landuse"="winter_sports"]["name"]$around;out center tags 40;""")
-        val me = Pt(0, here.latitude, here.longitude, 0.0, 0.0, 0.0)
+        return skiAreas(here.latitude, here.longitude, 80_000).map { (r, km) -> r.copy(place = "$km km away") }
+    }
+
+    /** Named ski areas with their distance in km, nearest first. */
+    private fun skiAreas(lat0: Double, lon0: Double, radius: Int): List<Pair<Resort, Int>> {
+        val around = "(around:$radius,$lat0,$lon0)"
+        val json = overpass(
+            "[out:json][timeout:30];(nwr[\"landuse\"=\"winter_sports\"][\"name\"]$around;" +
+                "relation[\"site\"=\"piste\"][\"name\"]$around;);out center tags 40;"
+        )
+        val me = Pt(0, lat0, lon0, 0.0, 0.0, 0.0)
         return elements(json).mapNotNull { e ->
             val at = e.optJSONObject("center") ?: e
             if (!at.has("lat")) return@mapNotNull null
             val lat = at.getDouble("lat")
             val lon = at.getDouble("lon")
             val km = Tracks.meters(me, Pt(0, lat, lon, 0.0, 0.0, 0.0)) / 1000
-            km to Resort(e.getJSONObject("tags").getString("name"), "${km.toInt()} km away", lat, lon)
-        }.sortedBy { it.first }.map { it.second }.distinctBy { it.name }
+            Resort(e.getJSONObject("tags").getString("name"), "", lat, lon) to km.toInt()
+        }.sortedBy { it.second }.distinctBy { it.first.name }
     }
 
     // ---- Forecast

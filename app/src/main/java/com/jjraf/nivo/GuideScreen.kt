@@ -127,10 +127,11 @@ fun Forecast(r: Resort, u: Units) {
     }
     problem?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     val list = days ?: return
+    val ahead = list.filter { it.date >= LocalDate.now().toString() }
     val most = maxOf(10.0, list.maxOf { it.snowCm })
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "${u.snow(list.drop(1).sumOf { it.snowCm })} of snow in the next ${list.size - 1} days",
+            "${u.snow(ahead.sumOf { it.snowCm })} of snow in the next ${ahead.size} days",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(Modifier.fillMaxWidth()) {
