@@ -72,7 +72,7 @@ fun StatTile(
         Icon(icon, null, Modifier.size(26.dp), tint = tint)
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(label, fontSize = 14.sp, color = N.Sub, lineHeight = 16.sp, maxLines = 1)
+            Text(label, fontSize = 14.sp, color = N.Sub, lineHeight = 16.sp, maxLines = 2)
             ValueText(value, color = tint.takeIf { it != N.Text } ?: N.Text)
         }
     }

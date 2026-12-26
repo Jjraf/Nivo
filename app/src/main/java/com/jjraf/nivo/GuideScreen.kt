@@ -94,7 +94,7 @@ fun GuideContent(onOpen: (Resort) -> Unit, onAccount: () -> Unit, onSearchOpen: 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             SheetHeader("Guide") {
-                HeaderIcon(Icons.Outlined.Search, "Search resorts") { if (searching) { searching = false; results = null; query = "" } else openSearch() }
+                HeaderIcon(Icons.Outlined.Search, "Search") { if (searching) { searching = false; results = null; query = "" } else openSearch() }
                 Spacer(Modifier.width(4.dp))
                 Avatar(Prefs.name(ctx), onClick = onAccount)
             }
