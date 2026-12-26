@@ -76,7 +76,35 @@ object Days {
         return d
     }
 
+    /** Skis or Snowboard, chosen when the recording started. */
+    fun activity(c: Context, id: Long): String =
+        File(dir(c), "$id.meta").takeIf { it.exists() }?.readText()?.trim()?.ifBlank { null } ?: "Skis"
+    fun setActivity(c: Context, id: Long, a: String) = File(dir(c), "$id.meta").writeText(a)
+
+    /** Where a recording started, without loading all of it. */
+    fun firstPoint(c: Context, id: Long): Pt? = runCatching {
+        file(c, id).bufferedReader().useLines { lines ->
+            lines.map { it.split(',') }.firstOrNull { it.size == 6 }?.let {
+                Pt(it[0].toLong(), it[1].toDouble(), it[2].toDouble(), it[3].toDouble(), it[4].toDouble(), it[5].toDouble())
+            }
+        }
+    }.getOrNull()
+
+    /** Every day as GPX in one zip, for backups or other apps. */
+    fun exportAll(c: Context): File {
+        val out = File(File(c.cacheDir, "export").apply { mkdirs() }, "nivo-days.zip")
+        java.util.zip.ZipOutputStream(out.outputStream()).use { zip ->
+            list(c, Prefs.activeId(c)).forEach { d ->
+                zip.putNextEntry(java.util.zip.ZipEntry("nivo-${d.id}.gpx"))
+                exportGpx(c, d.id).inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        return out
+    }
+
     fun delete(c: Context, id: Long) {
+        File(dir(c), "$id.meta").delete()
         file(c, id).delete()
         cache(c, id).delete()
     }

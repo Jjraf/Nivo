@@ -144,6 +144,7 @@ class RecordService : Service() {
         id = if (saved != 0L) saved else System.currentTimeMillis()
         val paused = saved != 0L && Prefs.paused(this)
         if (saved != 0L) Days.load(this, id).forEach { chunks.add(it.toMutableList()) }
+        else Days.setActivity(this, id, Prefs.activity(this))
         chunks.add(ArrayList())
         writer = FileWriter(Days.file(this, id), true)
         // The newline closes a line that was cut off when the app died.

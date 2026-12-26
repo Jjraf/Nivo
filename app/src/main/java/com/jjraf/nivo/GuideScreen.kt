@@ -1,42 +1,77 @@
 package com.jjraf.nivo
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.mapbox.geojson.Point
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
+fun weatherIcon(code: Int, day: Boolean = true): ImageVector = when (code) {
+    0, 1 -> if (day) Icons.Outlined.WbSunny else Icons.Outlined.Bedtime
+    2 -> Icons.Outlined.WbCloudy
+    3, 45, 48 -> Icons.Outlined.Cloud
+    in 71..77, 85, 86 -> Icons.Outlined.AcUnit
+    in 95..99 -> Icons.Outlined.FlashOn
+    else -> Icons.Outlined.Umbrella
+}
+
+private const val WINDY_KMH = 40.0
+private val logoColors = listOf(Color(0xFF2F6FDE), Color(0xFFD9443C), Color(0xFF2E9E6A), Color(0xFF8E5BD8), Color(0xFFE08A1E), Color(0xFF1C8FA8))
+
 @Composable
-fun GuideScreen(onOpen: (Resort) -> Unit) {
+private fun Logo(r: Resort, size: Int = 64) {
+    Box(
+        Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)).background(logoColors[abs(r.name.hashCode()) % logoColors.size]),
+        contentAlignment = Alignment.Center
+    ) { Text(r.name.filter { it.isLetter() }.take(2).uppercase(), color = Color.White, fontSize = (size * 0.36).sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+fun GuideContent(onOpen: (Resort) -> Unit, onAccount: () -> Unit, onSearchOpen: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val u = remember { Units(Prefs.imperial(ctx)) }
-    val saved = remember { Resorts.saved(ctx) }
+    var section by remember { mutableIntStateOf(0) }
+    var saved by remember { mutableStateOf(Resorts.saved(ctx)) }
+    var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Resort>?>(null) }
@@ -46,6 +81,7 @@ fun GuideScreen(onOpen: (Resort) -> Unit) {
         focus.clearFocus()
         busy = true
         problem = null
+        searching = true
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { what() } }
                 .onSuccess { results = it }
@@ -53,223 +89,380 @@ fun GuideScreen(onOpen: (Resort) -> Unit) {
             busy = false
         }
     }
+    fun openSearch() { searching = true; section = 0; onSearchOpen() }
 
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item { Text("Guide", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Find a resort") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) find { Resorts.search(query.trim()) } })
-            )
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = !busy && query.isNotBlank(), onClick = { find { Resorts.search(query.trim()) } }) { Text("Search") }
-                OutlinedButton(enabled = !busy, onClick = { find { Resorts.nearby(ctx) } }) { Text("Near me") }
-                if (results != null) TextButton(onClick = { results = null; query = "" }) { Text("Clear") }
-                if (busy) CircularProgressIndicator(Modifier.size(24.dp))
+            SheetHeader("Guide") {
+                HeaderIcon(Icons.Outlined.Search, "Search resorts") { if (searching) { searching = false; results = null; query = "" } else openSearch() }
+                Spacer(Modifier.width(4.dp))
+                Avatar(Prefs.name(ctx), onClick = onAccount)
             }
         }
-        problem?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-
-        val found = results
-        if (found != null) {
-            if (found.isEmpty()) item { Text("Nothing found. Try the name of the mountain or the nearest town.") }
-            items(found) { r ->
-                Card(Modifier.fillMaxWidth().clickable { onOpen(r) }) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(r.name, fontWeight = FontWeight.Bold)
-                        Text(r.place, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+        item { Segmented(listOf("Resorts", "Library"), section) { section = it } }
+        if (section == 1) {
+            item { Text("Library", fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
+            listOf(
+                Triple(Icons.Outlined.Route, "Routes", Color(0xFF4A2F63)), Triple(Icons.Outlined.Place, "Places", Color(0xFF4A2F63)),
+                Triple(Icons.Outlined.Pentagon, "Areas", Color(0xFF4A2F63)), Triple(Icons.Outlined.Folder, "Collections", Color(0xFF1F4A55))
+            ).forEach { (icon, label, bg) ->
+                item { ListRow(icon, bg, label, "Coming soon") {} }
             }
-        } else {
-            if (saved.isEmpty()) item {
-                Text(
-                    "Find a resort and save it to see its snow forecast here.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            items(saved, key = { it.key }) { r ->
-                Card(Modifier.fillMaxWidth().clickable { onOpen(r) }) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column {
-                            Text(r.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(r.place, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Forecast(r, u)
-                    }
-                }
-            }
-            if (saved.isNotEmpty()) item {
-                Text("Forecasts: Open-Meteo.com", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            return@LazyColumn
         }
-    }
-}
-
-/** Snow per day as bars, with temperature and strong wind underneath. */
-@Composable
-fun Forecast(r: Resort, u: Units) {
-    val ctx = LocalContext.current
-    var days by remember(r) { mutableStateOf<List<SnowDay>?>(null) }
-    var problem by remember(r) { mutableStateOf<String?>(null) }
-    LaunchedEffect(r) {
-        runCatching { withContext(Dispatchers.IO) { Resorts.forecast(ctx, r) } }
-            .onSuccess { days = it }
-            .onFailure { problem = "No forecast right now (${it.message})" }
-    }
-    problem?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    val list = days ?: return
-    val ahead = list.filter { it.date >= LocalDate.now().toString() }
-    val most = maxOf(10.0, list.maxOf { it.snowCm })
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            "${u.snow(ahead.sumOf { it.snowCm })} of snow in the next ${ahead.size} days",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(Modifier.fillMaxWidth()) {
-            list.forEach { d ->
-                val date = LocalDate.parse(d.date)
-                val today = date == LocalDate.now()
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        u.snowNumber(d.snowCm), style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (d.snowCm >= 1) FontWeight.Bold else FontWeight.Normal,
-                        color = if (d.snowCm >= 1) RunColor else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Box(Modifier.height(48.dp), contentAlignment = Alignment.BottomCenter) {
-                        Box(
-                            Modifier.width(16.dp).height((48 * d.snowCm / most).dp.coerceAtLeast(2.dp))
-                                .clip(RoundedCornerShape(3.dp)).background(RunColor)
-                        )
-                    }
-                    Text(
-                        if (today) "Now" else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (today) FontWeight.Bold else FontWeight.Normal
-                    )
-                    Text(
-                        "${u.temperature(d.high)}\n${u.temperature(d.low)}", textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (d.gustKmh >= 50) Text("Windy", style = MaterialTheme.typography.labelSmall, color = LiftColor)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ResortScreen(r: Resort, onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val u = remember { Units(Prefs.imperial(ctx)) }
-    var isSaved by remember { mutableStateOf(Resorts.saved(ctx).any { it.key == r.key }) }
-    var look by remember { mutableStateOf(MapLook.Dark) }
-    var threeD by remember { mutableStateOf(false) }
-    var ski by remember { mutableStateOf<SkiMap?>(null) }
-    var status by remember { mutableStateOf<String?>("Loading lifts and trails…") }
-    var progress by remember { mutableStateOf<Int?>(null) }
-    var follow by remember { mutableIntStateOf(0) }
-
-    fun load(refresh: Boolean) = scope.launch {
-        status = "Loading lifts and trails…"
-        runCatching { withContext(Dispatchers.IO) { Resorts.skiMap(ctx, r, refresh) } }
-            .onSuccess {
-                ski = it
-                status = null
-            }
-            .onFailure { status = "Couldn't load lifts and trails (${it.message})" }
-    }
-    LaunchedEffect(r) { load(false) }
-
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Box(Modifier.padding(horizontal = 12.dp)) { TopRow(r.name, onBack) }
-        if (mapReady(ctx)) {
-            val fit = remember(ski) {
-                ski?.box?.takeIf { it.size == 4 }
-                    ?.let { listOf(Point.fromLngLat(it[0], it[1]), Point.fromLngLat(it[2], it[3])) }.orEmpty()
-            }
-            NivoMap(
-                Modifier.fillMaxWidth().weight(1f), look, threeD, ski?.geoJson, fit = fit,
-                center = Point.fromLngLat(r.lon, r.lat), showMe = RecordService.hasLocation(ctx), follow = follow
-            )
-        } else {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { NoMap() }
-        }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            MapLook.entries.forEach { l -> FilterChip(look == l, { look = l }, { Text(l.label) }) }
-            FilterChip(threeD, { threeD = !threeD }, { Text("3D") })
-            if (RecordService.hasLocation(ctx)) FilterChip(false, { follow++ }, { Text("My location") })
-        }
-        LazyColumn(
-            Modifier.fillMaxWidth().heightIn(max = 300.dp).padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        if (searching) {
             item {
-                Text(
-                    status ?: ski?.let {
-                        if (it.lifts + it.trails == 0) "OpenStreetMap has no lifts or trails here. Try the mountain's own name."
-                        else "${it.lifts} lifts · ${it.trails} trails"
-                    }.orEmpty(),
-                    fontWeight = FontWeight.Bold
+                OutlinedTextField(
+                    query, { query = it }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onSearchOpen() }, singleLine = true,
+                    label = { Text("Search resorts") }, shape = RoundedCornerShape(28.dp),
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) find { Resorts.search(query.trim()) } })
                 )
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val change = {
-                        isSaved = !isSaved
-                        Resorts.setSaved(ctx, r, isSaved)
-                        if (!isSaved) Offline.remove(ctx, r)
-                    }
-                    if (isSaved) OutlinedButton(onClick = change) { Text("Remove") }
-                    else Button(onClick = change) { Text("Save resort") }
-                    // The satellite photos come from a free service that isn't for bulk downloads.
-                    if (mapReady(ctx) && look != MapLook.Satellite) {
-                        val done = remember(look, progress) { Offline.has(ctx, r, look) }
-                        OutlinedButton(enabled = progress == null, onClick = {
-                            progress = 0
-                            if (!isSaved) change()
-                            Offline.download(ctx, r, look, { progress = it }) { e ->
-                                progress = null
-                                status = if (e == null) null else "Download failed: $e"
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill("Search", false) { if (query.isNotBlank()) find { Resorts.search(query.trim()) } }
+                    Pill("Near me", false) { find { Resorts.nearby(ctx) } }
+                    if (busy) CircularProgressIndicator(Modifier.size(26.dp))
+                }
+            }
+            problem?.let { item { Text(it, color = N.Red) } }
+            results?.let { found ->
+                if (found.isEmpty()) item { Text("Nothing found. Try the mountain's name or the nearest town.", color = N.Sub) }
+                items(found) { r ->
+                    NCard(onClick = { onOpen(r) }, padding = 16.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Logo(r, 52)
+                            Spacer(Modifier.width(14.dp))
+                            Column {
+                                Text(r.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                                Text(r.place, fontSize = 16.sp, color = N.Sub)
                             }
-                        }) {
-                            Text(
-                                progress?.let { "Downloading $it%" }
-                                    ?: if (done) "${look.label} saved offline" else "Download ${look.label}"
-                            )
                         }
                     }
                 }
             }
-            item { Forecast(r, u) }
-            item {
-                TextButton(onClick = { load(true) }) { Text("Refresh lifts and trails") }
-                Text(
-                    "Lifts and trails © OpenStreetMap contributors. Satellite: EOxCloudless (cloudless.eox.at), contains modified " +
-                        "Copernicus Sentinel data 2024. Check signs on the mountain for what's open.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            return@LazyColumn
+        }
+        if (saved.isEmpty()) item {
+            NCard {
+                Row {
+                    Icon(Icons.Filled.Star, null, Modifier.size(44.dp), tint = Color(0xFFFF9800))
+                    Spacer(Modifier.width(16.dp))
+                    Column {
+                        Text("Watch Your Favorite Resorts", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Add a resort to see its conditions at a glance.", fontSize = 19.sp, color = N.Sub)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                BigButton("Find a Resort", Modifier.fillMaxWidth(), color = N.Orange) { openSearch() }
+            }
+        }
+        items(saved, key = { it.key }) { r -> ResortCard(r, u) { onOpen(r) } }
+        if (saved.isNotEmpty()) item {
+            BigButton("Customize", Modifier.fillMaxWidth(), color = N.Seg, icon = Icons.Outlined.Tune) { openSearch() }
+        }
+        if (saved.isNotEmpty()) item { Text("Forecasts: Open-Meteo.com", fontSize = 13.sp, color = N.Faint) }
+    }
+    LaunchedEffect(Unit) { saved = Resorts.saved(ctx) }
+}
+
+@Composable
+private fun ResortCard(r: Resort, u: Units, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    var w by remember(r) { mutableStateOf<Weather?>(null) }
+    LaunchedEffect(r) { w = withContext(Dispatchers.IO) { runCatching { Weather.load(ctx, r) }.getOrNull() } }
+    NCard(onClick = onClick, padding = 18.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Logo(r)
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text(r.name, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text(r.place, fontSize = 18.sp, color = N.Sub)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        w?.let { MiniForecast(it, u) } ?: Box(Modifier.height(150.dp))
+    }
+}
+
+/** Yesterday plus the next week: snow per day, with wind and warm days marked. */
+@Composable
+private fun MiniForecast(w: Weather, u: Units) {
+    val days = w.days.filter { !it.date.isBefore(w.today.minusDays(1)) }.take(8)
+    val most = maxOf(10.0, days.maxOfOrNull { it.snow } ?: 0.0)
+    Row(Modifier.fillMaxWidth()) {
+        days.forEach { d ->
+            val today = d.date == w.today
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (today) N.Tile else Color.Transparent).padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val v = if (u.imperial) d.snow / 2.54 else d.snow
+                Text("${v.roundToInt()}", fontSize = 16.sp, fontWeight = if (v >= 1) FontWeight.Bold else FontWeight.Normal, color = if (v >= 1) N.Text else N.Faint)
+                Box(Modifier.height(64.dp).fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(N.Line).align(Alignment.BottomCenter))
+                    if (d.snow > 0.2) Box(Modifier.width(12.dp).fillMaxHeight((d.snow / most).toFloat().coerceIn(0.04f, 1f)).background(N.Blue))
+                }
+                Text(d.date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.ENGLISH), fontSize = 15.sp, color = N.Faint)
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.height(22.dp)) {
+                    if (d.gust >= WINDY_KMH) Icon(Icons.Outlined.Air, "Windy", Modifier.size(20.dp), tint = N.AmberText)
+                    else if (d.hi >= 3) Icon(Icons.Outlined.Thermostat, "Warm", Modifier.size(20.dp), tint = N.AmberText)
+                }
             }
         }
     }
 }
 
 @Composable
-fun NoMap() {
-    Text(
-        "This build has no Mapbox token, so the map is off.",
-        Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+fun ResortContent(r: Resort, ski: SkiMap?, skiError: String?, onBack: () -> Unit, onExplore: () -> Unit, onExpand: () -> Unit) {
+    val ctx = LocalContext.current
+    val u = remember { Units(Prefs.imperial(ctx)) }
+    var isSaved by remember(r) { mutableStateOf(Resorts.saved(ctx).any { it.key == r.key }) }
+    var w by remember(r) { mutableStateOf<Weather?>(null) }
+    var weatherError by remember(r) { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf<Int?>(null) }
+    var downloaded by remember(r) { mutableStateOf(Offline.has(ctx, r, MapLook.Dark)) }
+    var downloadError by remember { mutableStateOf<String?>(null) }
+    var mine by remember(r) { mutableStateOf<List<DaySummary>>(emptyList()) }
+    LaunchedEffect(r) {
+        runCatching { withContext(Dispatchers.IO) { Weather.load(ctx, r) } }.onSuccess { w = it }.onFailure { weatherError = it.message }
+        mine = withContext(Dispatchers.IO) {
+            val here = Pt(0, r.lat, r.lon, 0.0, 0.0, 0.0)
+            Days.list(ctx, Prefs.activeId(ctx)).filter { d -> Days.firstPoint(ctx, d.id)?.let { Tracks.meters(it, here) < 15_000 } == true }
+        }
+    }
+    fun save(keep: Boolean) { isSaved = keep; Resorts.setSaved(ctx, r, keep); if (!keep) { Offline.remove(ctx, r); downloaded = false } }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(r.name, fontSize = 36.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp)
+                    Text(r.place.removePrefix("Ski area, ").ifBlank { " " }, fontSize = 21.sp, color = N.Sub)
+                }
+                IconButton({ save(!isSaved) }) {
+                    Icon(if (isSaved) Icons.Filled.Star else Icons.Outlined.StarBorder, if (isSaved) "Saved" else "Save resort", Modifier.size(30.dp), tint = if (isSaved) Color(0xFFFF9800) else N.Text)
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                CircleAction(Icons.Outlined.Search, "Explore", onClick = onExplore)
+                CircleAction(Icons.Filled.Map, "Paper Map") {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?tbm=isch&q=" + Net.enc("${r.name} trail map"))))
+                }
+                CircleAction(
+                    if (downloaded) Icons.Outlined.DownloadDone else Icons.Outlined.Download,
+                    progress?.let { "$it%" } ?: if (downloaded) "Saved" else "Download"
+                ) {
+                    if (progress != null || !mapReady(ctx)) return@CircleAction
+                    progress = 0
+                    downloadError = null
+                    if (!isSaved) save(true)
+                    Offline.download(ctx, r, MapLook.Dark, { progress = it }) { e ->
+                        progress = null
+                        if (e == null) downloaded = true else downloadError = "Download failed: $e"
+                    }
+                }
+            }
+        }
+        downloadError?.let { item { Text(it, color = N.Red) } }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val s = ski
+                if (s == null) item {
+                    Text(skiError?.let { "Couldn't load lifts and trails ($it)" } ?: "Loading lifts and trails…", color = N.Sub, modifier = Modifier.padding(8.dp))
+                } else {
+                    if (s.summit > 0) item { StatTile(Icons.Outlined.ArrowDownward, "Vertical", u.heightParts(s.vertical), bg = N.Card) }
+                    item { StatTile(Icons.Outlined.Tag, "Trails", "${s.trails}" to "", bg = N.Card) }
+                    item { StatTile(Icons.Outlined.Tag, "Lifts", "${s.lifts}" to "", bg = N.Card) }
+                    if (s.summit > 0) item { StatTile(Icons.Outlined.Landscape, "Base Alt", u.heightParts(s.base), bg = N.Card) }
+                    if (s.summit > 0) item { StatTile(Icons.Outlined.Terrain, "Summit Alt", u.heightParts(s.summit), bg = N.Card) }
+                    if (s.trailMeters > 0) item { StatTile(Icons.AutoMirrored.Filled.ArrowForward, "Of Trails", u.distanceParts(s.trailMeters), bg = N.Card) }
+                }
+            }
+        }
+        if (ski != null && ski.lifts + ski.trails == 0) item {
+            Text("OpenStreetMap has no lifts or trails here. Try searching for the mountain's own name.", color = N.Sub)
+        }
+        item { SectionTitle("Conditions") }
+        val weather = w
+        if (weather == null) item {
+            Text(weatherError?.let { "No forecast right now ($it)" } ?: "Loading the forecast…", color = N.Sub)
+        } else {
+            item { DayCards(weather, u) }
+            weather.lastStorm()?.let { (cm, ago, len) ->
+                val when_ = when (ago) { 1 -> "ending yesterday"; else -> "$ago days ago" }
+                val kind = if (len > 1) "a $len-day storm" else "a storm"
+                item { Banner(Icons.Outlined.AcUnit, "${u.snowShort(cm)} from $kind $when_", N.Green, N.GreenText) }
+            }
+            val gust = weather.gustNext24()
+            if (gust >= WINDY_KMH) item {
+                Banner(Icons.Outlined.Air, "Gusts to ${u.speed(gust / 3.6)}" + if (gust >= 60) ", upper lifts may be affected" else "", N.Amber, N.AmberText)
+            }
+            item { Outlook(weather, u) }
+            weather.daysSinceSnow()?.let { n ->
+                item {
+                    NCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(44.dp).clip(CircleShape).background(N.Tile), contentAlignment = Alignment.Center) {
+                                Text("$n", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            Column {
+                                Text("Snow", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (n == 0) "Snowing today" else "$n ${if (n == 1) "day" else "days"} since the last snow", fontSize = 18.sp, color = N.Sub)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (mine.isNotEmpty()) item {
+            SectionTitle("Your Days Here")
+            Spacer(Modifier.height(10.dp))
+            NCard {
+                TileGrid(listOf(
+                    { m -> StatTile(Icons.Outlined.CalendarMonth, "Days", "${mine.size}" to "", m) },
+                    { m -> StatTile(Icons.Outlined.ArrowDownward, "Vertical", u.heightParts(mine.sumOf { it.vertical }), m) },
+                    { m -> StatTile(Icons.Outlined.Replay, "Runs", "${mine.sumOf { it.runs }}" to "", m) },
+                    { m -> StatTile(Icons.Outlined.Speed, "Top Speed", u.speedParts(mine.maxOf { it.maxSpeed }), m) }
+                ))
+            }
+        }
+        if (r.website.isNotBlank()) item {
+            InfoRow("Website", r.website, Icons.Outlined.Explore, N.Blue) {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(if (r.website.startsWith("http")) r.website else "https://${r.website}")))
+            }
+        }
+        if (r.phone.isNotBlank()) item {
+            InfoRow("Call the resort", r.phone, Icons.Outlined.Call, N.Red) {
+                ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + r.phone.filter { it.isDigit() || it == '+' })))
+            }
+        }
+        item {
+            Text(
+                "Lifts and trails © OpenStreetMap contributors. Weather by Open-Meteo.com. Satellite: EOxCloudless (cloudless.eox.at), " +
+                    "contains modified Copernicus Sentinel data 2024. Check signs on the mountain for what's open.",
+                fontSize = 13.sp, color = N.Faint
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(title: String, value: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
+    NCard(onClick = onClick, padding = 18.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 21.sp)
+                Text(value, fontSize = 16.sp, color = if (tint == N.Red) N.Red else N.Blue)
+            }
+            Icon(icon, null, tint = tint)
+        }
+    }
+}
+
+/** Today, tomorrow and the rest of the week, side by side like a snow report. */
+@Composable
+private fun DayCards(w: Weather, u: Units) {
+    val dates = (0L..5L).map { w.today.plusDays(it) }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(dates) { d ->
+            val title = when (d) { w.today -> "Today"; w.today.plusDays(1) -> "Tomorrow"; else -> d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
+            val first = if (d == w.today) "Overnight" else "Tonight"
+            Column(Modifier.width(340.dp).clip(CardShape).background(N.Card).padding(20.dp)) {
+                Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                val night = w.overnight(d)
+                val day = w.daytime(d)
+                Row(verticalAlignment = Alignment.Top) {
+                    SnowSum(u.snowShort(night), first)
+                    Text("+", Modifier.padding(horizontal = 12.dp), fontSize = 20.sp, color = N.Sub)
+                    SnowSum(u.snowShort(day), "Daytime")
+                    Text("=", Modifier.padding(horizontal = 12.dp), fontSize = 20.sp, color = N.Sub)
+                    SnowSum(u.snowShort(night + day), "Total")
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    w.blocks(d).forEach { b ->
+                        val windy = b.gust >= WINDY_KMH
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (windy) N.Amber else N.Tile).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(b.label, fontSize = 14.sp, color = N.Sub, maxLines = 1)
+                            Spacer(Modifier.height(6.dp))
+                            Icon(weatherIcon(b.code, b.day), null, Modifier.size(26.dp), tint = if (windy) N.AmberText else N.Sub)
+                            Spacer(Modifier.height(6.dp))
+                            Text(tempRange(b.lo, b.hi, u), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Box(Modifier.height(24.dp).padding(top = 4.dp)) {
+                                if (windy) Icon(Icons.Outlined.Air, "Windy", Modifier.size(18.dp), tint = N.AmberText)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SnowSum(value: String, label: String) = Column {
+    Text(value, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+    Text(label, fontSize = 17.sp, color = N.Sub)
+}
+
+private fun tempRange(lo: Double, hi: Double, u: Units): String {
+    val a = u.temperature(lo).removeSuffix("°")
+    val b = u.temperature(hi)
+    return if (a == b.removeSuffix("°")) b else "$a–$b"
+}
+
+/** The week ahead: snow overnight and by day, sky, temperature and wind. */
+@Composable
+private fun Outlook(w: Weather, u: Units) {
+    val days = w.days.filter { it.date.isAfter(w.today) }.take(7)
+    val most = maxOf(10.0, days.maxOfOrNull { w.overnight(it.date) + w.daytime(it.date) } ?: 0.0)
+    NCard {
+        Text("Outlook", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Key(N.Night, "Overnight"); Key(N.Blue, "Daytime")
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            days.forEach { d ->
+                val night = w.overnight(d.date)
+                val day = w.daytime(d.date)
+                val windy = d.gust >= WINDY_KMH
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(u.snowShort(night + day).replace(" cm", ""), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Box(Modifier.height(90.dp).fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(N.Line))
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (day > 0.2) Box(Modifier.fillMaxWidth(0.6f).height((90 * day / most).dp).background(N.Blue))
+                            if (night > 0.2) Box(Modifier.fillMaxWidth(0.6f).height((90 * night / most).dp).background(N.Night))
+                        }
+                    }
+                    Column(
+                        Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (windy) N.Amber else N.Tile).padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("${d.date.dayOfMonth} ${d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}", fontSize = 13.sp, color = N.Sub, maxLines = 1)
+                        Spacer(Modifier.height(4.dp))
+                        Icon(weatherIcon(d.code), null, Modifier.size(22.dp), tint = if (windy) N.AmberText else N.Sub)
+                        Spacer(Modifier.height(4.dp))
+                        Text(tempRange(d.lo, d.hi, u), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
+                        Box(Modifier.height(20.dp).padding(top = 2.dp)) {
+                            if (windy) Icon(Icons.Outlined.Air, "Windy", Modifier.size(16.dp), tint = N.AmberText)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Key(c: Color, label: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(14.dp).background(c)); Spacer(Modifier.width(6.dp)); Text(label, fontSize = 17.sp, color = N.Sub)
 }

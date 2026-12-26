@@ -8,15 +8,23 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
-data class Resort(val name: String, val place: String, val lat: Double, val lon: Double) {
+data class Resort(
+    val name: String, val place: String, val lat: Double, val lon: Double,
+    val website: String = "", val phone: String = ""
+) {
     /** Stable id for files on the phone. */
     val key get() = String.format(Locale.US, "%.3f_%.3f", lat, lon)
 }
 
-data class SnowDay(val date: String, val snowCm: Double, val gustKmh: Double, val high: Double, val low: Double)
-
 /** Lifts and trails ready to draw, plus what's in them. */
-data class SkiMap(val geoJson: String, val lifts: Int, val trails: Int, /** west, south, east, north */ val box: List<Double>)
+data class SkiMap(
+    val geoJson: String, val lifts: Int, val trails: Int,
+    /** west, south, east, north */ val box: List<Double>,
+    /** Metres. Base and summit come from where the lifts start and end; 0 when unknown. */
+    val base: Double, val summit: Double, val trailMeters: Double
+) {
+    val vertical get() = summit - base
+}
 
 /** Resort list, forecasts (Open-Meteo) and lifts and trails (OpenStreetMap). All free, no account. */
 object Resorts {
@@ -25,13 +33,23 @@ object Resorts {
     fun saved(c: Context): List<Resort> = runCatching {
         val a = JSONArray(sp(c).getString("list", "[]"))
         (0 until a.length()).map { a.getJSONObject(it) }
-            .map { Resort(it.getString("name"), it.getString("place"), it.getDouble("lat"), it.getDouble("lon")) }
+            .map {
+                Resort(
+                    it.getString("name"), it.getString("place"), it.getDouble("lat"), it.getDouble("lon"),
+                    it.optString("website"), it.optString("phone")
+                )
+            }
     }.getOrDefault(emptyList())
 
     fun setSaved(c: Context, r: Resort, keep: Boolean) {
         val list = saved(c).filter { it.key != r.key } + if (keep) listOf(r) else emptyList()
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("name", it.name).put("place", it.place).put("lat", it.lat).put("lon", it.lon)) }
+        list.forEach {
+            a.put(
+                JSONObject().put("name", it.name).put("place", it.place).put("lat", it.lat).put("lon", it.lon)
+                    .put("website", it.website).put("phone", it.phone)
+            )
+        }
         sp(c).edit().putString("list", a.toString()).apply()
     }
 
@@ -92,37 +110,13 @@ object Resorts {
             val lat = at.getDouble("lat")
             val lon = at.getDouble("lon")
             val km = Tracks.meters(me, Pt(0, lat, lon, 0.0, 0.0, 0.0)) / 1000
-            Resort(e.getJSONObject("tags").getString("name"), "", lat, lon) to km.toInt()
+            val tags = e.getJSONObject("tags")
+            Resort(
+                tags.getString("name"), "", lat, lon,
+                tags.optString("website").ifBlank { tags.optString("contact:website") },
+                tags.optString("phone").ifBlank { tags.optString("contact:phone") }
+            ) to km.toInt()
         }.sortedBy { it.second }.distinctBy { it.first.name }
-    }
-
-    // ---- Forecast
-
-    fun forecast(c: Context, r: Resort): List<SnowDay> {
-        val cache = File(File(c.cacheDir, "forecast").apply { mkdirs() }, "${r.key}.json")
-        val fresh = System.currentTimeMillis() - cache.lastModified() < 3_600_000
-        if (!fresh || !cache.exists()) {
-            val url = "https://api.open-meteo.com/v1/forecast?latitude=${r.lat}&longitude=${r.lon}" +
-                "&daily=snowfall_sum,wind_gusts_10m_max,temperature_2m_max,temperature_2m_min" +
-                "&past_days=1&forecast_days=7&timezone=auto"
-            val result = runCatching { Net.get(url).also { parseForecast(it) } }
-            // Without signal, an old forecast from today or yesterday beats none.
-            val tooOld = System.currentTimeMillis() - cache.lastModified() > 86_400_000
-            if (result.isSuccess) cache.writeText(result.getOrThrow()) else if (tooOld) result.getOrThrow()
-        }
-        return parseForecast(cache.readText())
-    }
-
-    private fun parseForecast(json: String): List<SnowDay> {
-        val d = JSONObject(json).getJSONObject("daily")
-        val time = d.getJSONArray("time")
-        fun v(name: String, i: Int) = d.getJSONArray(name).optDouble(i, 0.0)
-        return (0 until time.length()).map {
-            SnowDay(
-                time.getString(it), v("snowfall_sum", it), v("wind_gusts_10m_max", it),
-                v("temperature_2m_max", it), v("temperature_2m_min", it)
-            )
-        }
     }
 
     // ---- Lifts and trails
@@ -140,18 +134,23 @@ object Resorts {
                 "way[\"piste:type\"~\"^(downhill|connection)$\"]$at;" +
                 "way[\"aerialway\"~\"^(cable_car|gondola|mixed_lift|chair_lift|drag_lift|t-bar|j-bar|platter|rope_tow|magic_carpet)$\"]$at;" +
                 ");out tags geom;"
-            f.writeText(toGeoJson(overpass(query), northAmerica = r.lon < -30))
+            f.writeText(withHeights(toGeoJson(overpass(query), northAmerica = r.lon < -30)))
         }
         val text = f.readText()
         val j = JSONObject(text)
         val box = j.optJSONArray("box")
-        return SkiMap(text, j.getInt("lifts"), j.getInt("trails"), box?.let { b -> (0 until b.length()).map { b.getDouble(it) } }.orEmpty())
+        return SkiMap(
+            text, j.getInt("lifts"), j.getInt("trails"), box?.let { b -> (0 until b.length()).map { b.getDouble(it) } }.orEmpty(),
+            j.optDouble("base", 0.0), j.optDouble("summit", 0.0), j.optDouble("trailMeters", 0.0)
+        )
     }
 
     private fun toGeoJson(json: String, northAmerica: Boolean): String {
         val features = JSONArray()
         val names = HashSet<String>()
         var lifts = 0
+        var trailMeters = 0.0
+        val liftEnds = JSONArray()
         val lons = ArrayList<Double>()
         val lats = ArrayList<Double>()
         for (e in elements(json)) {
@@ -168,6 +167,13 @@ object Resorts {
                 lats += p.getDouble("lat")
             }
             if (line.length() < 2) continue
+            if (lift) {
+                liftEnds.put(line.getJSONArray(0)).put(line.getJSONArray(line.length() - 1))
+            } else for (i in 1 until line.length()) {
+                val p0 = line.getJSONArray(i - 1)
+                val p1 = line.getJSONArray(i)
+                trailMeters += Tracks.meters(Pt(0, p0.getDouble(1), p0.getDouble(0), 0.0, 0.0, 0.0), Pt(0, p1.getDouble(1), p1.getDouble(0), 0.0, 0.0, 0.0))
+            }
             features.put(
                 JSONObject().put("type", "Feature")
                     .put("geometry", JSONObject().put("type", "LineString").put("coordinates", line))
@@ -178,7 +184,7 @@ object Resorts {
             )
         }
         val out = JSONObject().put("type", "FeatureCollection").put("features", features)
-            .put("lifts", lifts).put("trails", names.size)
+            .put("lifts", lifts).put("trails", names.size).put("trailMeters", trailMeters).put("liftEnds", liftEnds)
         // The middle 90%, so one far-off trail doesn't zoom the map out.
         if (lons.size > 1) {
             lons.sort()
@@ -197,6 +203,23 @@ object Resorts {
         "advanced", "expert" -> "#C9D1D9"
         "freeride", "extreme" -> "#F2C14E"
         else -> "#8AA0A6"
+    }
+
+    /** Heights of the lift ends (Open-Meteo, free), for base, summit and vertical. Skipped if it fails. */
+    private fun withHeights(geoJson: String): String {
+        val j = JSONObject(geoJson)
+        val ends = j.optJSONArray("liftEnds") ?: return geoJson
+        j.remove("liftEnds")
+        if (ends.length() == 0) return j.toString()
+        runCatching {
+            val pts = (0 until minOf(ends.length(), 100)).map { ends.getJSONArray(it) }
+            val lat = pts.joinToString(",") { String.format(Locale.US, "%.5f", it.getDouble(1)) }
+            val lon = pts.joinToString(",") { String.format(Locale.US, "%.5f", it.getDouble(0)) }
+            val e = JSONObject(Net.get("https://api.open-meteo.com/v1/elevation?latitude=$lat&longitude=$lon")).getJSONArray("elevation")
+            val h = (0 until e.length()).map { e.getDouble(it) }.filter { !it.isNaN() }
+            if (h.isNotEmpty()) j.put("base", h.min()).put("summit", h.max())
+        }
+        return j.toString()
     }
 
     private fun elements(json: String): List<JSONObject> {

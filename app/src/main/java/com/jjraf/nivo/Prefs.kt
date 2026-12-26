@@ -12,6 +12,16 @@ object Prefs {
     fun imperial(c: Context) = sp(c).getBoolean("imperial", false)
     fun setImperial(c: Context, v: Boolean) = sp(c).edit().putBoolean("imperial", v).apply()
 
+    fun name(c: Context) = sp(c).getString("name", "")!!
+    fun setName(c: Context, v: String) = sp(c).edit().putString("name", v.trim()).apply()
+
+    fun look(c: Context) = runCatching { MapLook.valueOf(sp(c).getString("look", "Dark")!!) }.getOrDefault(MapLook.Dark)
+    fun setLook(c: Context, v: MapLook) = sp(c).edit().putString("look", v.name).apply()
+
+    /** "Skis" or "Snowboard". */
+    fun activity(c: Context) = sp(c).getString("activity", "Skis")!!
+    fun setActivity(c: Context, v: String) = sp(c).edit().putString("activity", v).apply()
+
     /** The recording in progress, or 0. Kept on disk so it can continue if Android kills the app. */
     fun activeId(c: Context) = sp(c).getLong("activeId", 0)
     fun paused(c: Context) = sp(c).getBoolean("paused", false)

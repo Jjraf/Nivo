@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.DisposableEffect
 import com.mapbox.bindgen.Value
 import com.mapbox.common.NetworkRestriction
 import com.mapbox.common.TileRegionLoadOptions
@@ -46,14 +47,17 @@ import com.mapbox.maps.plugin.viewport.viewport
 import kotlin.math.cos
 import kotlin.math.max
 
-enum class MapLook(val label: String, val uri: String) {
-    Dark("Dark", Style.DARK),
-    Topo("Topo", Style.OUTDOORS),
+enum class MapLook(val label: String, val subtitle: String, val uri: String) {
+    Dark("Basic", "Lifts & facilities", Style.DARK),
+    Topo("Topo", "Terrain and contour lines", Style.OUTDOORS),
     /** Free Sentinel-2 photos laid over the dark style, because Mapbox's own need a payment card. */
-    Satellite("Satellite", Style.DARK)
+    Satellite("Satellite", "Satellite imagery", Style.DARK)
 }
 
 fun mapReady(c: Context) = c.getString(R.string.mapbox_access_token).startsWith("pk.")
+
+/** Somewhere to fly the camera to. A new object moves it again, even to the same place. */
+class CameraTarget(val point: Point, val zoom: Double)
 
 private const val EMPTY = """{"type":"FeatureCollection","features":[]}"""
 
@@ -72,7 +76,13 @@ fun NivoMap(
     fit: List<Point> = emptyList(),
     showMe: Boolean = false,
     /** Follow your position. Raise the number to go back to it after moving the map. */
-    follow: Int = 0
+    follow: Int = 0,
+    camera: CameraTarget? = null,
+    /** Pixels hidden at the bottom by a sheet, kept clear when zooming to something. */
+    bottomInset: Float = 0f,
+    /** Raise to turn the map back to north. */
+    north: Int = 0,
+    onBearing: (Double) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val view = remember {
@@ -84,6 +94,15 @@ fun NivoMap(
     var style by remember { mutableStateOf<Style?>(null) }
 
     AndroidView({ view }, modifier)
+
+    DisposableEffect(view) {
+        val c = view.mapboxMap.subscribeCameraChanged { onBearing(view.mapboxMap.cameraState.bearing) }
+        onDispose { c.cancel() }
+    }
+    LaunchedEffect(north) { if (north > 0) view.mapboxMap.easeTo(CameraOptions.Builder().bearing(0.0).build()) }
+    LaunchedEffect(camera) {
+        camera?.let { view.mapboxMap.easeTo(CameraOptions.Builder().center(it.point).zoom(it.zoom).padding(EdgeInsets(0.0, 0.0, bottomInset.toDouble(), 0.0)).build()) }
+    }
 
     LaunchedEffect(look) {
         style = null
@@ -105,7 +124,7 @@ fun NivoMap(
         if (fit.size > 1) view.mapboxMap.whenSizeReady {
             view.mapboxMap.setCamera(
                 view.mapboxMap.cameraForCoordinates(
-                    fit, CameraOptions.Builder().build(), EdgeInsets(80.0, 80.0, 80.0, 80.0), 16.0, null
+                    fit, CameraOptions.Builder().build(), EdgeInsets(160.0, 60.0, bottomInset + 60.0, 110.0), 16.0, null
                 )
             )
         }
@@ -216,7 +235,7 @@ private fun addNivoLayers(s: Style) {
     })
 }
 
-private fun hex(kind: Int) = when (kind) { 1 -> "#5FE3C0"; 2 -> "#F2A65A"; else -> "#8AA0A6" }
+private fun hex(kind: Int) = when (kind) { 1 -> "#A0C8FE"; 2 -> "#F5B95C"; else -> "#8AA0A6" }
 
 /** A recording as coloured lines, thinned so a whole day stays quick to draw. */
 fun routeJson(chunks: List<List<Pt>>, stats: Stats): String {
