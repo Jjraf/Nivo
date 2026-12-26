@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mapbox.geojson.Point
@@ -108,10 +110,15 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(N.Bg)) {
-        Column(Modifier.fillMaxSize()) {
+    Scaffold(
+        containerColor = N.Bg,
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = { NavBar(tab, resort == null && day == 0L) { i -> tab = i; resort = null; day = 0; low = false; collapse() } }
+    ) { inner ->
+    Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding())) {
+        Box(Modifier.fillMaxSize()) {
             BottomSheetScaffold(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 scaffoldState = sheet,
                 sheetPeekHeight = peek,
                 sheetContainerColor = N.Bg,
@@ -161,26 +168,9 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
                     }
                 }
             }
-            NavigationBar(containerColor = N.Nav, tonalElevation = 0.dp) {
-                val colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = N.Blue, selectedTextColor = N.Blue, indicatorColor = N.Indicator,
-                    unselectedIconColor = N.Sub, unselectedTextColor = N.Sub
-                )
-                listOf(
-                    Triple("Logbook", Icons.AutoMirrored.Filled.MenuBook, 0),
-                    Triple("Guide", Icons.Filled.Map, 1),
-                    Triple("Friends", Icons.Filled.Group, 2)
-                ).forEach { (label, icon, i) ->
-                    NavigationBarItem(
-                        selected = tab == i && resort == null && day == 0L,
-                        onClick = { tab = i; resort = null; day = 0; low = false; collapse() },
-                        icon = { Icon(icon, null) }, label = { Text(label, fontSize = 15.sp) }, colors = colors
-                    )
-                }
-            }
         }
         RecordFab(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 96.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
             small = expanded, recording = live.recording, onClick = onRecord
         )
         if (options) MapOptionsSheet(
@@ -188,12 +178,33 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
             onSki = { showSki = it }, onDismiss = { options = false }
         )
     }
+    }
+}
+
+@Composable
+private fun NavBar(tab: Int, onTab: Boolean, onSelect: (Int) -> Unit) {
+    NavigationBar(containerColor = N.Nav, tonalElevation = 0.dp) {
+        val colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = N.Blue, selectedTextColor = N.Blue, indicatorColor = N.Indicator,
+            unselectedIconColor = N.Sub, unselectedTextColor = N.Sub
+        )
+        listOf(
+            Triple("Logbook", Icons.AutoMirrored.Filled.MenuBook, 0),
+            Triple("Guide", Icons.Filled.Map, 1),
+            Triple("Friends", Icons.Filled.Group, 2)
+        ).forEach { (label, icon, i) ->
+            NavigationBarItem(
+                selected = tab == i && onTab, onClick = { onSelect(i) },
+                icon = { Icon(icon, null) }, label = { Text(label, fontSize = 15.sp) }, colors = colors
+            )
+        }
+    }
 }
 
 @Composable
 private fun RecordFab(modifier: Modifier, small: Boolean, recording: Boolean, onClick: () -> Unit) {
     ExtendedFloatingActionButton(
-        onClick = onClick, expanded = !small, modifier = modifier.height(64.dp),
+        onClick = onClick, expanded = !small, modifier = modifier.height(64.dp).semantics { contentDescription = "Record" },
         containerColor = N.Blue, contentColor = N.OnBlue, shape = RoundedCornerShape(22.dp),
         icon = { Icon(Icons.Outlined.RadioButtonChecked, null, Modifier.size(30.dp), tint = if (recording) Color(0xFFD32F2F) else N.OnBlue) },
         text = { Text(if (recording) "Recording" else "Record", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }

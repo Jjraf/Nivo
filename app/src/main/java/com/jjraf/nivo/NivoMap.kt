@@ -101,7 +101,13 @@ fun NivoMap(
     }
     LaunchedEffect(north) { if (north > 0) view.mapboxMap.easeTo(CameraOptions.Builder().bearing(0.0).build()) }
     LaunchedEffect(camera) {
-        camera?.let { view.mapboxMap.easeTo(CameraOptions.Builder().center(it.point).zoom(it.zoom).padding(EdgeInsets(0.0, 0.0, bottomInset.toDouble(), 0.0)).build()) }
+        // Waits for the map to have a size, or the sheet padding can be bigger than the map.
+        camera?.let { c ->
+            view.mapboxMap.whenSizeReady {
+                val pad = minOf(bottomInset.toDouble(), view.height * 0.7)
+                view.mapboxMap.setCamera(CameraOptions.Builder().center(c.point).zoom(c.zoom).padding(EdgeInsets(0.0, 0.0, pad, 0.0)).build())
+            }
+        }
     }
 
     LaunchedEffect(look) {
@@ -124,7 +130,7 @@ fun NivoMap(
         if (fit.size > 1) view.mapboxMap.whenSizeReady {
             view.mapboxMap.setCamera(
                 view.mapboxMap.cameraForCoordinates(
-                    fit, CameraOptions.Builder().build(), EdgeInsets(160.0, 60.0, bottomInset + 60.0, 110.0), 16.0, null
+                    fit, CameraOptions.Builder().build(), EdgeInsets(160.0, 60.0, minOf(bottomInset.toDouble(), view.height * 0.7) + 40.0, 110.0), 16.0, null
                 )
             )
         }
