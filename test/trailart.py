@@ -119,7 +119,7 @@ def proj(tx,ty,lift=0):
     return tx,ty*K-(hr[int(ty),int(tx)])*s+off-lift
 # back onto cairo
 rgba=np.dstack([out[...,2],out[...,1],out[...,0],np.full((H,W),255,np.uint8)]).copy()
-fs=cairo.ImageSurface.create_for_data(memoryview(rgba),cairo.FORMAT_ARGB32,W,H); c=cairo.Context(fs)
+buf=bytearray(rgba.tobytes()); fs=cairo.ImageSurface.create_for_data(buf,cairo.FORMAT_ARGB32,W,H,W*4); c=cairo.Context(fs)
 # trees
 rng=np.random.default_rng(3); sp=max(4,int(16/pxm))
 gyy,gxx=np.mgrid[2:N-2:sp,2:W-2:sp]
