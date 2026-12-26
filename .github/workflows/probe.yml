@@ -11,3 +11,4 @@ jobs:
       - run: python3 test/trailart.py Tremblant
       - uses: actions/upload-artifact@v4
         with: { name: art, path: trailart.jpg }
+      - run: echo "ARTSTART"; base64 -w 4000 trailart.jpg; echo "ARTEND"
