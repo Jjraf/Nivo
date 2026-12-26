@@ -103,6 +103,7 @@ adb("shell", "input", "swipe", "540", "1700", "540", "500", "400"); time.sleep(3
 adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
 tap("Map options"); tap("Satellite"); time.sleep(12); shot("10b-satellite")
 tap("3D"); time.sleep(10); alive(); shot("11-satellite-3d")
+for _ in range(3): adb("shell", "input", "swipe", "540", "1000", "540", "1900", "300"); time.sleep(1)
 tap("Save resort"); tap("Explore"); time.sleep(6); shot("11b-explore")
 for _ in range(3): adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
 time.sleep(3); shot("12-saved")
