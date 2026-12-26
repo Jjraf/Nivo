@@ -245,7 +245,7 @@ object Resorts {
     }
 
     /** Volunteer-run servers, so one try each and results are kept on the phone. */
-    private fun overpass(query: String): String {
+    fun overpass(query: String): String {
         val form = "data=${Net.enc(query)}"
         return runCatching { Net.post("https://overpass-api.de/api/interpreter", form) }
             .getOrElse { Net.post("https://overpass.private.coffee/api/interpreter", form) }

@@ -184,6 +184,7 @@ private fun SettingsPage() {
     var hasToken by remember { mutableStateOf(Prefs.githubToken(ctx).isNotBlank()) }
     var editing by remember { mutableStateOf(false) }
     var wiping by remember { mutableStateOf(false) }
+    var mapBytes by remember { mutableLongStateOf(MapLibrary.bytes(ctx)) }
     var check by remember { mutableIntStateOf(0) }
     val update by Updater.state.collectAsState()
     // Re-checked when you come back from Android's settings.
@@ -229,6 +230,14 @@ private fun SettingsPage() {
                 }
                 Divider()
                 TapRow("GitHub token", if (hasToken) "Saved on this phone. Tap to replace it." else "Needed to get updates. Tap to add it.") { editing = true }
+            }
+        }
+        item {
+            Group("Trail maps") {
+                TapRow(
+                    "Trail maps on this phone · ${"%.0f".format(mapBytes / 1_048_576.0)} MB",
+                    "Maps you open stay for 30 days without signal. Saved resorts keep theirs. Tap to delete them all now."
+                ) { MapLibrary.clear(ctx); mapBytes = 0 }
             }
         }
         item {

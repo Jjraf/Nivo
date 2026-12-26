@@ -4,7 +4,6 @@
   python maps/library.py merge                  -> out/index.json"""
 import json, os, re, sys, time, glob, traceback
 sys.path.insert(0, os.path.dirname(__file__))
-import render
 
 REGIONS = {  # south, west, north, east
     "east": (42.0, -81.0, 48.6, -69.0),      # Ontario, Quebec, New England, New York
@@ -15,6 +14,7 @@ REGIONS = {  # south, west, north, east
 XC = re.compile(r"ski de fond|nordic|cross.?country|langlauf|loipe|fondo", re.I)
 
 def cmd_list(region):
+    import render
     s, w, n, e = REGIONS[region]
     d = render.overpass(f'[out:json][timeout:180];(way["landuse"="winter_sports"]["name"]({s},{w},{n},{e});'
                         f'relation["landuse"="winter_sports"]["name"]({s},{w},{n},{e}););out bb tags;')
@@ -30,6 +30,7 @@ def cmd_list(region):
     print(len(areas), "areas in", region)
 
 def cmd_draw(shard, count):
+    import render
     areas = json.load(open("areas.json"))[shard::count]
     os.makedirs("out", exist_ok=True)
     index = []

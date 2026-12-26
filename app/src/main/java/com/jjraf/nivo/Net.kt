@@ -12,6 +12,12 @@ object Net {
 
     fun get(url: String): String = read(open(url))
 
+    fun bytes(url: String): ByteArray = open(url).run {
+        readTimeout = 30_000
+        if (responseCode != 200) error("server answered $responseCode")
+        inputStream.use { it.readBytes() }
+    }
+
     fun post(url: String, form: String): String = read(open(url).apply {
         requestMethod = "POST"
         doOutput = true

@@ -31,7 +31,10 @@ private const val ACCOUNT = 2
 private fun Nav() {
     val ctx = LocalContext.current
     var screen by remember { mutableIntStateOf(if (Prefs.activeId(ctx) != 0L) RECORD else HOME) }
-    LaunchedEffect(Unit) { Updater.check(ctx) }
+    LaunchedEffect(Unit) {
+        Updater.check(ctx)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MapLibrary.cleanup(ctx) }
+    }
     when (screen) {
         RECORD -> RecordScreen(onBack = { screen = HOME }, onFinished = { screen = HOME }, onSettings = { screen = ACCOUNT })
         ACCOUNT -> AccountScreen(onClose = { screen = HOME })
