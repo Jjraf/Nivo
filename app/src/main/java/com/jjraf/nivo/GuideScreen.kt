@@ -416,7 +416,11 @@ private fun SnowSum(value: String, label: String) = Column {
 private fun tempRange(lo: Double, hi: Double, u: Units): String {
     val a = u.temperature(lo).removeSuffix("°")
     val b = u.temperature(hi)
-    return if (a == b.removeSuffix("°")) b else "$a–$b"
+    return when {
+        a == b.removeSuffix("°") -> b
+        a.startsWith("-") || b.startsWith("-") -> "$a / $b"
+        else -> "$a–$b"
+    }
 }
 
 /** The week ahead: snow overnight and by day, sky, temperature and wind. */
@@ -447,11 +451,13 @@ private fun Outlook(w: Weather, u: Units) {
                         Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (windy) N.Amber else N.Tile).padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("${d.date.dayOfMonth} ${d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}", fontSize = 13.sp, color = N.Sub, maxLines = 1)
+                        Text(d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH), fontSize = 13.sp, color = N.Sub, maxLines = 1)
+                        Text("${d.date.dayOfMonth}", fontSize = 13.sp, color = N.Sub, maxLines = 1)
                         Spacer(Modifier.height(4.dp))
                         Icon(weatherIcon(d.code), null, Modifier.size(22.dp), tint = if (windy) N.AmberText else N.Sub)
                         Spacer(Modifier.height(4.dp))
-                        Text(tempRange(d.lo, d.hi, u), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
+                        Text(u.temperature(d.hi), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(u.temperature(d.lo), fontSize = 13.sp, color = N.Sub, maxLines = 1)
                         Box(Modifier.height(20.dp).padding(top = 2.dp)) {
                             if (windy) Icon(Icons.Outlined.Air, "Windy", Modifier.size(16.dp), tint = N.AmberText)
                         }
