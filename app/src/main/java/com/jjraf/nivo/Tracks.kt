@@ -92,10 +92,12 @@ object Tracks {
             if (to <= from) continue
 
             val isRun = a[j] < a[i]
-            val top = topSpeed(p, from, to)
+            val length = path(p, from, to)
+            // Some phones report no speed. The average is then the best honest answer.
+            val top = max(topSpeed(p, from, to), length / ((p[to].t - p[from].t) / 1000.0))
             if (meters(p[i], p[j]) < MIN_DISPLACEMENT_M) continue // GPS altitude drifting while standing still
             if (isRun && top < MIN_RUN_SPEED) continue
-            out += Leg(isRun, chunk, from, to, p[from].t, p[to].t, abs(a[i] - a[j]), path(p, from, to), top)
+            out += Leg(isRun, chunk, from, to, p[from].t, p[to].t, abs(a[i] - a[j]), length, top)
         }
         return out
     }

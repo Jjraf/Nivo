@@ -56,7 +56,7 @@ fun LogbookScreen(onOpen: (Long) -> Unit, onRecord: () -> Unit, onSettings: () -
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(dayName(d.id), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            if (d.runs > 0) "${d.runs} runs · ${u.height(d.vertical)} · ${u.speed(d.maxSpeed)} top"
+                            if (d.runs > 0) "${runs(d.runs)} · ${u.height(d.vertical)} · ${u.speed(d.maxSpeed)} top"
                             else "No runs · ${u.distance(d.totalDistance)} in ${duration(d.recordedMs)}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

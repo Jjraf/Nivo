@@ -246,7 +246,7 @@ class RecordService : Service() {
         val s = _live.value
         if (!s.recording) return
         val u = Units(Prefs.imperial(this))
-        val text = "${s.stats.runs.size} runs · ${u.height(s.stats.vertical)} vertical"
+        val text = "${runs(s.stats.runs.size)} · ${u.height(s.stats.vertical)} vertical"
         getSystemService(NotificationManager::class.java)
             .notify(NOTE_ID, notification(if (s.paused) "Paused · $text" else text))
     }

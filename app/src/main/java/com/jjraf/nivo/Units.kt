@@ -13,6 +13,8 @@ class Units(private val imperial: Boolean) {
     private fun String.fmt(v: Any) = String.format(Locale.US, this, v)
 }
 
+fun runs(n: Int) = if (n == 1) "1 run" else "$n runs"
+
 fun duration(ms: Long): String {
     val s = ms / 1000
     return when {

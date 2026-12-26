@@ -18,7 +18,7 @@ data class DaySummary(
  * The .json beside it is only a cache of the stats; raise STATS_VERSION when Tracks.kt changes.
  */
 object Days {
-    private const val STATS_VERSION = 1
+    private const val STATS_VERSION = 2
     private const val BREAK = "-"
 
     private fun dir(c: Context) = File(c.filesDir, "days").apply { mkdirs() }

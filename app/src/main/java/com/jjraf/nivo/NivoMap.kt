@@ -84,6 +84,7 @@ fun NivoMap(
     LaunchedEffect(look) {
         style = null
         view.mapboxMap.loadStyle(look.uri) {
+            if (look == MapLook.Dark) paintDark(it)
             addNivoLayers(it)
             style = it
         }
@@ -120,6 +121,30 @@ fun NivoMap(
     }
 }
 
+/** Mapbox's dark style is nearly black. This lights it fully and gives it Nivo's own slate colours. */
+private fun paintDark(s: Style) {
+    Value.fromJson(
+        """[{"id":"ambient","type":"ambient","properties":{"color":"#ffffff","intensity":1}},""" +
+            """{"id":"sun","type":"directional","properties":{"color":"#ffffff","intensity":0}}]"""
+    ).value?.let { s.setStyleLights(it) }
+    fun set(layer: String, property: String, color: String) = s.setStyleLayerProperty(layer, property, Value(color))
+    s.styleLayers.forEach { l ->
+        val id = l.id
+        when (l.type) {
+            "background" -> set(id, "background-color", "#26353F")
+            "fill" -> when {
+                "water" in id -> set(id, "fill-color", "#16283F")
+                "building" in id -> set(id, "fill-color", "#46606F")
+                "land" in id || "park" in id -> set(id, "fill-color", "#24433F")
+            }
+            "line" -> when {
+                "water" in id -> set(id, "line-color", "#16283F")
+                "road" in id || "bridge" in id || "tunnel" in id || "path" in id -> set(id, "line-color", "#4C626E")
+            }
+        }
+    }
+}
+
 private fun addNivoLayers(s: Style) {
     s.addSource(rasterDemSource("dem") { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
     s.addSource(geoJsonSource("ski") { data(EMPTY) })
@@ -131,6 +156,7 @@ private fun addNivoLayers(s: Style) {
         lineColor(Expression.get("color"))
         lineWidth(2.5)
         lineOpacity(0.85)
+        lineEmissiveStrength(1.0)
         lineCap(LineCap.ROUND)
         lineJoin(LineJoin.ROUND)
     })
@@ -138,18 +164,21 @@ private fun addNivoLayers(s: Style) {
         filter(isLift)
         lineColor(Expression.get("color"))
         lineWidth(3.0)
+        lineEmissiveStrength(1.0)
         lineCap(LineCap.ROUND)
     })
     s.addLayer(lineLayer("route-edge", "route") {
         lineColor("#0B1416")
         lineWidth(7.0)
         lineOpacity(0.7)
+        lineEmissiveStrength(1.0)
         lineCap(LineCap.ROUND)
         lineJoin(LineJoin.ROUND)
     })
     s.addLayer(lineLayer("route", "route") {
         lineColor(Expression.get("color"))
         lineWidth(4.0)
+        lineEmissiveStrength(1.0)
         lineCap(LineCap.ROUND)
         lineJoin(LineJoin.ROUND)
     })
@@ -160,6 +189,7 @@ private fun addNivoLayers(s: Style) {
         textColor("#FFFFFF")
         textHaloColor("#0B1416")
         textHaloWidth(1.6)
+        textEmissiveStrength(1.0)
         minZoom(12.5)
     })
 }
