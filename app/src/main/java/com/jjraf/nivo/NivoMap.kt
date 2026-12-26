@@ -72,7 +72,7 @@ fun NivoMap(
 ) {
     val ctx = LocalContext.current
     val view = remember {
-        MapView(ctx, MapInitOptions(ctx, styleUri = null)).apply {
+        MapView(ctx, MapInitOptions(ctx, styleUri = null, textureView = true)).apply {
             scalebar.enabled = false
             center?.let { mapboxMap.setCamera(CameraOptions.Builder().center(it).zoom(12.5).build()) }
         }

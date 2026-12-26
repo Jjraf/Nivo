@@ -64,6 +64,7 @@ fix(lat, lon, alt)
 adb("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(8); alive(); shot("1-logbook")
 tap("Record"); time.sleep(6); alive()
 shot("2-before")
+tap("Topo"); time.sleep(8); shot("2b-topo"); tap("Satellite"); time.sleep(8); shot("2c-satellite"); tap("Dark"); time.sleep(5)
 tap("Start"); time.sleep(3)
 def leg(secs, dlat, dalt):
     global lat, alt
@@ -82,12 +83,12 @@ tap("Finish"); tap_box(matches("Finish")[-1]); time.sleep(4); alive(); shot("6-l
 x = ui(); print("LOGBOOK", re.findall(r'text="([^"]+)"', x))
 row = re.search(r'text="(\d+ runs? · [^"]+)"', x)
 if not row or not row.group(1).startswith("2 "): fail("expected 2 runs")
-tap(row.group(1)); time.sleep(8); alive(); shot("7-day")
+tap(row.group(1)); time.sleep(15); alive(); shot("7-day")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(1); tap("Guide"); shot("8-guide")
 tap("Find a resort"); adb("shell", "input", "text", "Mont%sTremblant"); adb("shell", "input", "keyevent", "ENTER"); time.sleep(7); alive(); shot("9-search")
 t = [s for s in re.findall(r'text="([^"]+)"', ui())]; print("RESULTS", t)
 hits = matches(".*Tremblant.*")
-hits = [h for h in hits if h[1] > 700]
+hits = [h for h in hits if h[1] > 600]
 if hits:
     tap_box(hits[0]); time.sleep(25); alive(); shot("10-resort")
     print("RESORT", re.findall(r'text="([^"]+)"', ui()))
