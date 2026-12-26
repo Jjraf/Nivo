@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.max
 
 /** The resort's trail map, painted by Nivo: from the GitHub library, or drawn here the first time. */
 @Composable
@@ -81,7 +82,7 @@ fun PaperMapScreen(r: Resort, onClose: () -> Unit) {
     }
 }
 
-/** Pinch to zoom, drag to look around, double-tap to zoom in or back out. */
+/** Opens filling the screen's height; pinch, drag, and double-tap to see the whole map. */
 @Composable
 private fun ZoomableMap(f: File) {
     val bitmap = remember(f) {
@@ -91,22 +92,34 @@ private fun ZoomableMap(f: File) {
         while (o.outWidth / sample > 4000) sample *= 2
         BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
     }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val state = rememberTransformableState { zoom, pan, _ ->
-        scale = (scale * zoom).coerceIn(1f, 8f)
-        offset = if (scale == 1f) Offset.Zero else offset + pan
+    if (bitmap == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("This map can't be opened. Tap the refresh button to get it again.", color = N.Sub) }
+        return
     }
-    Box(
-        Modifier.fillMaxSize().transformable(state).pointerInput(Unit) {
-            detectTapGestures(onDoubleTap = { if (scale > 1.5f) { scale = 1f; offset = Offset.Zero } else scale = 3f })
-        },
-        contentAlignment = Alignment.Center
-    ) {
-        if (bitmap == null) Text("This map can't be opened. Tap the refresh button to get it again.", color = N.Sub)
-        else Image(
-            bitmap, "Trail map", Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
-            contentScale = ContentScale.Fit
-        )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val bw = constraints.maxWidth.toFloat(); val bh = constraints.maxHeight.toFloat()
+        val fitH = bw * bitmap.height / bitmap.width  // height of the picture when it fits the width
+        val fill = (bh / fitH).coerceIn(1f, 8f)
+        var scale by remember { mutableFloatStateOf(fill) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        fun clamp(o: Offset, sc: Float): Offset {
+            val mx = max(0f, (bw * sc - bw) / 2); val my = max(0f, (fitH * sc - bh) / 2)
+            return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
+        }
+        val state = rememberTransformableState { zoom, pan, _ ->
+            scale = (scale * zoom).coerceIn(1f, 8f)
+            offset = clamp(offset + pan, scale)
+        }
+        Box(
+            Modifier.fillMaxSize().transformable(state).pointerInput(fill) {
+                detectTapGestures(onDoubleTap = { scale = if (scale > 1.05f) 1f else fill; offset = clamp(offset, scale) })
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                bitmap, "Trail map", Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+                contentScale = ContentScale.Fit
+            )
+        }
     }
 }
