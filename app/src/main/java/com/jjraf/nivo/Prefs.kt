@@ -12,6 +12,12 @@ object Prefs {
     fun imperial(c: Context) = sp(c).getBoolean("imperial", false)
     fun setImperial(c: Context, v: Boolean) = sp(c).edit().putBoolean("imperial", v).apply()
 
+    fun fahrenheit(c: Context) = sp(c).getBoolean("fahrenheit", false)
+    fun setFahrenheit(c: Context, v: Boolean) = sp(c).edit().putBoolean("fahrenheit", v).apply()
+
+    fun keepScreenOn(c: Context) = sp(c).getBoolean("screenOn", false)
+    fun setKeepScreenOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("screenOn", v).apply()
+
     fun name(c: Context) = sp(c).getString("name", "")!!
     fun setName(c: Context, v: String) = sp(c).edit().putString("name", v.trim()).apply()
 

@@ -271,29 +271,6 @@ private fun Thumb(look: MapLook?) {
     }
 }
 
-/** Phones, Xiaomi above all, close background apps to save battery. */
-@SuppressLint("BatteryLife")
-@Composable
-fun BatteryHint() {
-    val ctx = LocalContext.current
-    NCard {
-        Text("Stop your phone from closing Nivo", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "On Xiaomi, set Nivo's battery saver to \"No restrictions\" and turn on Autostart in the app's settings.",
-            color = N.Sub, fontSize = 16.sp
-        )
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val app = Uri.parse("package:${ctx.packageName}")
-            val allowed = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
-            if (!allowed) OutlinedButton(onClick = {
-                runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app)) }
-            }) { Text("Allow") }
-            TextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)) }) { Text("App settings") }
-        }
-    }
-}
-
 @Composable
 fun Banner(icon: ImageVector, text: String, bg: Color, fg: Color) {
     Row(

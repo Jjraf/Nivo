@@ -41,7 +41,7 @@ import kotlinx.coroutines.withContext
 fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val live by RecordService.live.collectAsState()
-    val u = remember { Units(Prefs.imperial(ctx)) }
+    val u = remember { units(ctx) }
     var denied by remember { mutableStateOf(false) }
     var finishing by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -54,6 +54,12 @@ fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit, onSettings: () -> U
     var follow by remember { mutableIntStateOf(1) }
     var activity by remember { mutableStateOf(Prefs.activity(ctx)) }
     BackHandler(onBack = onBack)
+    val keepOn = remember { Prefs.keepScreenOn(ctx) }
+    DisposableEffect(keepOn, live.recording) {
+        val w = (ctx as? android.app.Activity)?.window
+        if (keepOn && live.recording) w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()

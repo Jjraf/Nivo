@@ -1,6 +1,11 @@
 package com.jjraf.nivo
 
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,22 +135,107 @@ private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(title, Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = N.Blue)
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(N.Card), content = content)
+}
+
+@Composable
+private fun ChoiceRow(title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Text(title, fontSize = 19.sp)
+        Spacer(Modifier.height(10.dp))
+        Segmented(options, selected, onSelect)
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 19.sp)
+            Text(sub, fontSize = 15.sp, color = N.Sub)
+        }
+        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = N.Strong))
+    }
+}
+
+@Composable
+private fun TapRow(title: String, sub: String, color: Color = N.Text, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Text(title, fontSize = 19.sp, color = color)
+        Text(sub, fontSize = 15.sp, color = N.Sub)
+    }
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = N.Line)
+
+@SuppressLint("BatteryLife")
+@Composable
 private fun SettingsPage() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var imperial by remember { mutableStateOf(Prefs.imperial(ctx)) }
+    var fahrenheit by remember { mutableStateOf(Prefs.fahrenheit(ctx)) }
     var activity by remember { mutableStateOf(Prefs.activity(ctx)) }
+    var screenOn by remember { mutableStateOf(Prefs.keepScreenOn(ctx)) }
+    var look by remember { mutableStateOf(Prefs.look(ctx)) }
     var hasToken by remember { mutableStateOf(Prefs.githubToken(ctx).isNotBlank()) }
     var editing by remember { mutableStateOf(false) }
-    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { SettingRow("Units", if (imperial) "Imperial" else "Metric") { imperial = !imperial; Prefs.setImperial(ctx, imperial) } }
+    var wiping by remember { mutableStateOf(false) }
+    var check by remember { mutableIntStateOf(0) }
+    val update by Updater.state.collectAsState()
+    // Re-checked when you come back from Android's settings.
+    val background = remember(check) { ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycle) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) check++ }
+        lifecycle.lifecycle.addObserver(o)
+        onDispose { lifecycle.lifecycle.removeObserver(o) }
+    }
+
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
         item {
-            SettingRow("Activity", activity) {
-                activity = if (activity == "Skis") "Snowboard" else "Skis"; Prefs.setActivity(ctx, activity)
+            Group("Units") {
+                ChoiceRow("Distance, height and speed", listOf("Metric", "Imperial"), if (imperial) 1 else 0) { imperial = it == 1; Prefs.setImperial(ctx, imperial) }
+                Divider()
+                ChoiceRow("Temperature", listOf("°C", "°F"), if (fahrenheit) 1 else 0) { fahrenheit = it == 1; Prefs.setFahrenheit(ctx, fahrenheit) }
             }
         }
-        item { SettingRow("GitHub token", if (hasToken) "Saved on this phone, used for updates" else "Not set, needed for updates") { editing = true } }
-        item { Spacer(Modifier.height(12.dp)); BatteryHint() }
+        item {
+            Group("Recording") {
+                ChoiceRow("Activity", listOf("Skis", "Snowboard"), if (activity == "Skis") 0 else 1) { activity = if (it == 0) "Skis" else "Snowboard"; Prefs.setActivity(ctx, activity) }
+                Divider()
+                SwitchRow("Keep screen on", "While the recording screen is open. Uses more battery.", screenOn) { screenOn = it; Prefs.setKeepScreenOn(ctx, it) }
+                Divider()
+                if (background) TapRow("Record with the screen off", "Allowed. Nivo keeps recording in your pocket.") {}
+                else TapRow("Record with the screen off", "Tap to allow, or your phone may stop the recording to save battery.", N.AmberText) {
+                    runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) }
+                }
+            }
+        }
+        item {
+            Group("Map") {
+                ChoiceRow("Map style", MapLook.entries.map { it.label }, look.ordinal) { look = MapLook.entries[it]; Prefs.setLook(ctx, look) }
+            }
+        }
+        item {
+            Group("Updates") {
+                TapRow("Version ${Updater.currentVersion}", update.text) {
+                    val release = update.release
+                    if (!hasToken || update.busy) return@TapRow
+                    scope.launch { if (release != null) Updater.downloadAndInstall(ctx, release) else Updater.check(ctx) }
+                }
+                Divider()
+                TapRow("GitHub token", if (hasToken) "Saved on this phone. Tap to replace it." else "Needed to get updates. Tap to add it.") { editing = true }
+            }
+        }
+        item {
+            Group("Your Data") {
+                TapRow("Delete all recordings", "Removes every day from this phone. Can't be undone.", N.Red) { wiping = true }
+            }
+        }
     }
     if (editing) {
         var draft by remember { mutableStateOf("") }
@@ -168,6 +258,13 @@ private fun SettingsPage() {
             dismissButton = { TextButton({ editing = false }) { Text("Cancel") } }
         )
     }
+    if (wiping) AlertDialog(
+        onDismissRequest = { wiping = false },
+        title = { Text("Delete all recordings?") },
+        text = { Text("Every day in your logbook will be removed from this phone. Export them first if you want a copy.") },
+        confirmButton = { TextButton({ Days.deleteAll(ctx); wiping = false }) { Text("Delete all", color = N.Red) } },
+        dismissButton = { TextButton({ wiping = false }) { Text("Keep") } }
+    )
 }
 
 @Composable

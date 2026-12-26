@@ -64,11 +64,11 @@ private fun Logo(r: Resort, size: Int = 64) {
 }
 
 @Composable
-fun GuideContent(onOpen: (Resort) -> Unit, onAccount: () -> Unit, onSearchOpen: () -> Unit) {
+fun GuideContent(onOpen: (Resort) -> Unit, onSearchOpen: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    val u = remember { Units(Prefs.imperial(ctx)) }
+    val u = remember { units(ctx) }
     var section by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf(Resorts.saved(ctx)) }
     var searching by remember { mutableStateOf(false) }
@@ -89,14 +89,19 @@ fun GuideContent(onOpen: (Resort) -> Unit, onAccount: () -> Unit, onSearchOpen: 
             busy = false
         }
     }
+    var nearby by remember { mutableStateOf<List<Resort>?>(null) }
+    var nearbyProblem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        if (RecordService.hasLocation(ctx)) runCatching { withContext(Dispatchers.IO) { Resorts.nearby(ctx) } }
+            .onSuccess { nearby = it }.onFailure { nearbyProblem = it.message }
+        else nearbyProblem = "Allow location to see resorts near you"
+    }
     fun openSearch() { searching = true; section = 0; onSearchOpen() }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             SheetHeader("Guide") {
                 HeaderIcon(Icons.Outlined.Search, "Search") { if (searching) { searching = false; results = null; query = "" } else openSearch() }
-                Spacer(Modifier.width(4.dp))
-                Avatar(Prefs.name(ctx), onClick = onAccount)
             }
         }
         item { Segmented(listOf("Resorts", "Library"), section) { section = it } }
@@ -160,6 +165,14 @@ fun GuideContent(onOpen: (Resort) -> Unit, onAccount: () -> Unit, onSearchOpen: 
             }
         }
         items(saved, key = { it.key }) { r -> ResortCard(r, u) { onOpen(r) } }
+        item { SectionTitle("Near You") }
+        val near = nearby
+        when {
+            near == null && nearbyProblem == null -> item { Text("Finding resorts near you…", color = N.Sub) }
+            near == null -> item { Text(nearbyProblem!!, color = N.Sub) }
+            near.isEmpty() -> item { Text("No downhill resorts within 150 km.", color = N.Sub) }
+            else -> items(near.filter { n -> saved.none { it.key == n.key } }, key = { "near" + it.key }) { r -> ResortCard(r, u) { onOpen(r) } }
+        }
         if (saved.isNotEmpty()) item {
             BigButton("Customize", Modifier.fillMaxWidth(), color = N.Seg, icon = Icons.Outlined.Tune) { openSearch() }
         }
@@ -217,9 +230,9 @@ private fun MiniForecast(w: Weather, u: Units) {
 }
 
 @Composable
-fun ResortContent(r: Resort, ski: SkiMap?, skiError: String?, onBack: () -> Unit, onExplore: () -> Unit, onExpand: () -> Unit) {
+fun ResortContent(r: Resort, ski: SkiMap?, skiError: String?, onBack: () -> Unit, onExplore: () -> Unit, onPaperMap: () -> Unit) {
     val ctx = LocalContext.current
-    val u = remember { Units(Prefs.imperial(ctx)) }
+    val u = remember { units(ctx) }
     var isSaved by remember(r) { mutableStateOf(Resorts.saved(ctx).any { it.key == r.key }) }
     var w by remember(r) { mutableStateOf<Weather?>(null) }
     var weatherError by remember(r) { mutableStateOf<String?>(null) }
@@ -251,9 +264,7 @@ fun ResortContent(r: Resort, ski: SkiMap?, skiError: String?, onBack: () -> Unit
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 CircleAction(Icons.Outlined.Search, "Explore", onClick = onExplore)
-                CircleAction(Icons.Filled.Map, "Paper Map") {
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?tbm=isch&q=" + Net.enc("${r.name} trail map"))))
-                }
+                CircleAction(Icons.Filled.Map, "Paper Map", onClick = onPaperMap)
                 CircleAction(
                     if (downloaded) Icons.Outlined.DownloadDone else Icons.Outlined.Download,
                     progress?.let { "$it%" } ?: if (downloaded) "Saved" else "Download"

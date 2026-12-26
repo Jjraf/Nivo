@@ -89,7 +89,24 @@ object Resorts {
         val lm = c.getSystemService(LocationManager::class.java)
         val here = lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
             ?: error("your phone doesn't know where it is yet")
-        return skiAreas(here.latitude, here.longitude, 80_000).map { (r, km) -> r.copy(place = "$km km away") }
+        val cache = File(c.cacheDir, "nearby.json")
+        runCatching {
+            val j = JSONObject(cache.readText())
+            val moved = Tracks.meters(Pt(0, j.getDouble("lat"), j.getDouble("lon"), 0.0, 0.0, 0.0), Pt(0, here.latitude, here.longitude, 0.0, 0.0, 0.0))
+            if (moved < 20_000 && System.currentTimeMillis() - cache.lastModified() < 7 * 86_400_000L) {
+                val a = j.getJSONArray("list")
+                return (0 until a.length()).map { a.getJSONObject(it) }.map {
+                    Resort(it.getString("name"), it.getString("place"), it.getDouble("lat"), it.getDouble("lon"), it.optString("website"), it.optString("phone"))
+                }
+            }
+        }
+        val list = skiAreas(here.latitude, here.longitude, 150_000).take(20).map { (r, km) -> r.copy(place = "$km km away") }
+        val a = JSONArray()
+        list.forEach {
+            a.put(JSONObject().put("name", it.name).put("place", it.place).put("lat", it.lat).put("lon", it.lon).put("website", it.website).put("phone", it.phone))
+        }
+        cache.writeText(JSONObject().put("lat", here.latitude).put("lon", here.longitude).put("list", a).toString())
+        return list
     }
 
     /** Named ski areas with their distance in km, nearest first. */
@@ -97,7 +114,7 @@ object Resorts {
         val around = "(around:$radius,$lat0,$lon0)"
         val json = overpass(
             "[out:json][timeout:30];(nwr[\"landuse\"=\"winter_sports\"][\"name\"]$around;" +
-                "relation[\"site\"=\"piste\"][\"name\"]$around;);out center tags 40;"
+                "relation[\"site\"=\"piste\"][\"name\"]$around;);out center tags 150;"
         )
         val me = Pt(0, lat0, lon0, 0.0, 0.0, 0.0)
         return elements(json).filterNot { e ->

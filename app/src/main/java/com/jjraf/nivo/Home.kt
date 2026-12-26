@@ -5,6 +5,8 @@ import android.location.LocationManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,12 +24,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mapbox.geojson.Point
@@ -45,7 +51,9 @@ private fun startCamera(ctx: android.content.Context): CameraTarget {
     else CameraTarget(Point.fromLngLat(-80.0, 43.0), 3.0)
 }
 
-/** The map with a sheet over it, three tabs and the Record button, like the reference app. */
+private val MiniBarHeight = 84.dp
+
+/** The map with a sheet over it and the tab bar. Drag the sheet down for a full-screen map. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
@@ -54,6 +62,7 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
     val live by RecordService.live.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var resort by remember { mutableStateOf<Resort?>(null) }
+    var paperMap by remember { mutableStateOf<Resort?>(null) }
     var day by remember { mutableLongStateOf(0L) }
     var refresh by remember { mutableIntStateOf(0) }
     var look by remember { mutableStateOf(Prefs.look(ctx)) }
@@ -62,26 +71,25 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
     var options by remember { mutableStateOf(false) }
     var bearing by remember { mutableDoubleStateOf(0.0) }
     var north by remember { mutableIntStateOf(0) }
-    var low by remember { mutableStateOf(false) }
     var ski by remember { mutableStateOf<SkiMap?>(null) }
     var skiError by remember { mutableStateOf<String?>(null) }
     var dayData by remember { mutableStateOf<Pair<List<List<Pt>>, Stats>?>(null) }
     var camera by remember { mutableStateOf<CameraTarget?>(startCamera(ctx)) }
 
-    val sheet = rememberBottomSheetScaffoldState()
+    val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(skipHiddenState = false))
     val screen = LocalConfiguration.current.screenHeightDp.dp
-    val peek = if (low) 230.dp else screen * 0.5f
-    val inset = with(LocalDensity.current) { peek.toPx() }
+    val peek = screen * 0.5f
+    val hidden = sheet.bottomSheetState.targetValue == SheetValue.Hidden
     val expanded = sheet.bottomSheetState.targetValue == SheetValue.Expanded
-    LaunchedEffect(expanded) { if (expanded) low = false }
+    val inset = with(LocalDensity.current) { (if (hidden) MiniBarHeight else peek).toPx() }
 
-    fun collapse() = scope.launch { runCatching { sheet.bottomSheetState.partialExpand() } }
+    fun half() = scope.launch { runCatching { sheet.bottomSheetState.partialExpand() } }
     fun expand() = scope.launch { runCatching { sheet.bottomSheetState.expand() } }
+    fun hide() = scope.launch { runCatching { sheet.bottomSheetState.hide() } }
 
-    BackHandler(resort != null || day != 0L || tab != 0 || low || expanded) {
+    BackHandler(resort != null || day != 0L || tab != 0 || hidden || expanded) {
         when {
-            expanded -> collapse()
-            low -> low = false
+            expanded || hidden -> half()
             day != 0L -> day = 0
             resort != null -> resort = null
             else -> tab = 0
@@ -110,14 +118,23 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
             else -> emptyList()
         }
     }
+    val title = when {
+        day != 0L -> dayName(day)
+        resort != null -> resort!!.name
+        else -> listOf("Logbook", "Guide", "Friends")[tab]
+    }
 
     Scaffold(
         containerColor = N.Bg,
         contentWindowInsets = WindowInsets(0),
-        bottomBar = { NavBar(tab, resort == null && day == 0L) { i -> tab = i; resort = null; day = 0; low = false; collapse() } }
+        bottomBar = {
+            TabBar(
+                tab = tab, onTab = resort == null && day == 0L, recording = live.recording,
+                onSelect = { i -> tab = i; resort = null; day = 0; half() }, onRecord = onRecord, onAccount = onAccount
+            )
+        }
     ) { inner ->
-    Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding())) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding())) {
             BottomSheetScaffold(
                 modifier = Modifier.fillMaxSize(),
                 scaffoldState = sheet,
@@ -137,14 +154,11 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
                                 d != 0L -> DayContent(d, dayData?.takeIf { day == d }, onBack = { day = 0 }, onDeleted = { day = 0; refresh++ })
                                 r != null -> ResortContent(
                                     r, ski, skiError, onBack = { resort = null },
-                                    onExplore = { scope.launch { runCatching { sheet.bottomSheetState.partialExpand() }; low = true } }, onExpand = { expand() }
+                                    onExplore = { hide() }, onPaperMap = { paperMap = r }
                                 )
-                                t == 0 -> LogbookContent(
-                                    refresh + live.id.hashCode(), onOpen = { day = it }, onRecord = onRecord,
-                                    onAccount = onAccount, onPlan = { tab = 1 }
-                                )
-                                t == 1 -> GuideContent(onOpen = { resort = it }, onAccount = onAccount, onSearchOpen = { expand() })
-                                else -> FriendsContent(refresh, onAccount)
+                                t == 0 -> LogbookContent(refresh + live.id.hashCode(), onOpen = { day = it }, onRecord = onRecord, onPlan = { tab = 1 }, onImported = { refresh++ })
+                                t == 1 -> GuideContent(onOpen = { resort = it }, onSearchOpen = { expand() })
+                                else -> FriendsContent(refresh)
                             }
                         }
                     }
@@ -167,47 +181,76 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
                     if (resort != null || day != 0L) Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)) {
                         MapButton("Back", { if (day != 0L) day = 0 else resort = null }, icon = Icons.AutoMirrored.Filled.ArrowBack)
                     }
+                    if (hidden) MiniBar(title, Modifier.align(Alignment.BottomCenter)) { half() }
                 }
             }
         }
-        RecordFab(
-            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
-            small = expanded, recording = live.recording, onClick = onRecord
-        )
         if (options) MapOptionsSheet(
             look, showSki, onLook = { look = it; Prefs.setLook(ctx, it); options = false },
             onSki = { showSki = it }, onDismiss = { options = false }
         )
     }
+    paperMap?.let { PaperMapScreen(it) { paperMap = null } }
+}
+
+/** What's left of the sheet in full-screen map mode. Tap or swipe up to bring it back. */
+@Composable
+private fun MiniBar(title: String, modifier: Modifier, onOpen: () -> Unit) {
+    Column(
+        modifier.fillMaxWidth().height(MiniBarHeight).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(N.Bg)
+            .clickable(onClick = onOpen)
+            .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag < -8) onOpen() } }
+            .semantics { contentDescription = "Show $title" },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.padding(top = 10.dp, bottom = 10.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(N.Faint))
+        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Outlined.KeyboardArrowUp, null, tint = N.Sub)
+        }
     }
 }
 
+/** Logbook, Guide, a big Record button in the middle, Friends and You. */
 @Composable
-private fun NavBar(tab: Int, onTab: Boolean, onSelect: (Int) -> Unit) {
-    NavigationBar(containerColor = N.Nav, tonalElevation = 0.dp) {
-        val colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = N.Blue, selectedTextColor = N.Blue, indicatorColor = N.Indicator,
-            unselectedIconColor = N.Sub, unselectedTextColor = N.Sub
-        )
-        listOf(
-            Triple("Logbook", Icons.AutoMirrored.Filled.MenuBook, 0),
-            Triple("Guide", Icons.Filled.Map, 1),
-            Triple("Friends", Icons.Filled.Group, 2)
-        ).forEach { (label, icon, i) ->
-            NavigationBarItem(
-                selected = tab == i && onTab, onClick = { onSelect(i) },
-                icon = { Icon(icon, null) }, label = { Text(label, fontSize = 15.sp) }, colors = colors
-            )
+private fun TabBar(tab: Int, onTab: Boolean, recording: Boolean, onSelect: (Int) -> Unit, onRecord: () -> Unit, onAccount: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(N.Nav).navigationBarsPadding().height(80.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TabItem("Logbook", Icons.AutoMirrored.Filled.MenuBook, tab == 0 && onTab, Modifier.weight(1f)) { onSelect(0) }
+        TabItem("Guide", Icons.Filled.Map, tab == 1 && onTab, Modifier.weight(1f)) { onSelect(1) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onRecord).padding(horizontal = 6.dp, vertical = 2.dp)
+                    .semantics { contentDescription = "Record" },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(if (recording) N.Red else N.Blue), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.RadioButtonChecked, null, Modifier.size(30.dp), tint = if (recording) Color.White else N.OnBlue)
+                }
+                Text(if (recording) "Recording" else "Record", fontSize = 13.sp, color = if (recording) N.Red else N.Blue, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        TabItem("Friends", Icons.Filled.Group, tab == 2 && onTab, Modifier.weight(1f)) { onSelect(2) }
+        Box(Modifier.weight(1f).clickable(onClick = onAccount).semantics { contentDescription = "Account" }, contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Avatar(Prefs.name(LocalContext.current), 30.dp)
+                Spacer(Modifier.height(6.dp))
+                Text("You", fontSize = 14.sp, color = N.Sub)
+            }
         }
     }
 }
 
 @Composable
-private fun RecordFab(modifier: Modifier, small: Boolean, recording: Boolean, onClick: () -> Unit) {
-    ExtendedFloatingActionButton(
-        onClick = onClick, expanded = !small, modifier = modifier.height(64.dp).semantics { contentDescription = "Record" },
-        containerColor = N.Blue, contentColor = N.OnBlue, shape = RoundedCornerShape(22.dp),
-        icon = { Icon(Icons.Outlined.RadioButtonChecked, null, Modifier.size(30.dp), tint = if (recording) Color(0xFFD32F2F) else N.OnBlue) },
-        text = { Text(if (recording) "Recording" else "Record", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
-    )
+private fun TabItem(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(width = 60.dp, height = 32.dp).clip(CircleShape).background(if (selected) N.Indicator else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, null, tint = if (selected) N.Blue else N.Sub) }
+        Spacer(Modifier.height(4.dp))
+        Text(label, fontSize = 14.sp, color = if (selected) N.Blue else N.Sub, maxLines = 1)
+    }
 }

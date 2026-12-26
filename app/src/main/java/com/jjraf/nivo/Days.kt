@@ -90,6 +90,46 @@ object Days {
         }
     }.getOrNull()
 
+    /** Reads a GPX file from another app into a new day. Returns the day's id. */
+    fun importGpx(c: Context, uri: android.net.Uri): Long {
+        val pts = ArrayList<Pt>()
+        c.contentResolver.openInputStream(uri)!!.use { input ->
+            val x = android.util.Xml.newPullParser()
+            x.setInput(input, null)
+            var lat = 0.0; var lon = 0.0; var ele = Double.NaN; var time = 0L; var inPt = false; var tag = ""
+            while (x.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                when (x.eventType) {
+                    org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                        tag = x.name
+                        if (tag == "trkpt") {
+                            inPt = true; ele = Double.NaN; time = 0
+                            lat = x.getAttributeValue(null, "lat").toDouble(); lon = x.getAttributeValue(null, "lon").toDouble()
+                        }
+                    }
+                    org.xmlpull.v1.XmlPullParser.TEXT -> if (inPt) when (tag) {
+                        "ele" -> x.text.trim().toDoubleOrNull()?.let { ele = it }
+                        "time" -> runCatching { time = Instant.parse(x.text.trim()).toEpochMilli() }
+                    }
+                    org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                        if (x.name == "trkpt") {
+                            inPt = false
+                            if (time > 0 && !ele.isNaN() && (pts.isEmpty() || time > pts.last().t)) {
+                                val speed = pts.lastOrNull()?.let { Tracks.meters(it, Pt(time, lat, lon, ele, 0.0, 0.0)) / ((time - it.t) / 1000.0) } ?: 0.0
+                                pts += Pt(time, lat, lon, ele, speed, 5.0)
+                            }
+                        }
+                        tag = ""
+                    }
+                }
+            }
+        }
+        if (pts.size < 2) error("no track with times and heights in that file")
+        val id = pts.first().t
+        if (file(c, id).exists()) error("this day is already in your logbook")
+        file(c, id).bufferedWriter().use { w -> pts.forEach { w.write(line(it)) } }
+        return id
+    }
+
     /** Every day as GPX in one zip, for backups or other apps. */
     fun exportAll(c: Context): File {
         val out = File(File(c.cacheDir, "export").apply { mkdirs() }, "nivo-days.zip")
@@ -102,6 +142,8 @@ object Days {
         }
         return out
     }
+
+    fun deleteAll(c: Context) = list(c, Prefs.activeId(c)).forEach { delete(c, it.id) }
 
     fun delete(c: Context, id: Long) {
         File(dir(c), "$id.meta").delete()

@@ -43,9 +43,9 @@ import java.time.ZoneId
 fun activityIcon(a: String) = if (a == "Snowboard") Icons.Filled.Snowboarding else Icons.Filled.DownhillSkiing
 
 @Composable
-fun LogbookContent(reload: Int, onOpen: (Long) -> Unit, onRecord: () -> Unit, onAccount: () -> Unit, onPlan: () -> Unit) {
+fun LogbookContent(reload: Int, onOpen: (Long) -> Unit, onRecord: () -> Unit, onPlan: () -> Unit, onImported: () -> Unit) {
     val ctx = LocalContext.current
-    val u = remember { Units(Prefs.imperial(ctx)) }
+    val u = remember { units(ctx) }
     var days by remember { mutableStateOf<List<Pair<DaySummary, String>>?>(null) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -54,6 +54,16 @@ fun LogbookContent(reload: Int, onOpen: (Long) -> Unit, onRecord: () -> Unit, on
         days = withContext(Dispatchers.IO) { Days.list(ctx, Prefs.activeId(ctx)).map { it to Days.activity(ctx, it.id) } }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { perms++ }
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    var importMessage by remember { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching { withContext(Dispatchers.IO) { Days.importGpx(ctx, uri) } }
+                .onSuccess { importMessage = "Added ${dayName(it)}"; onImported() }
+                .onFailure { importMessage = "Couldn't import: ${it.message}" }
+        }
+    }
     val ready = remember(perms) {
         RecordService.hasLocation(ctx) &&
             ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
@@ -66,11 +76,16 @@ fun LogbookContent(reload: Int, onOpen: (Long) -> Unit, onRecord: () -> Unit, on
         item {
             SheetHeader("Logbook") {
                 HeaderIcon(Icons.Outlined.Search, "Search days") { searching = !searching; query = "" }
-                HeaderIcon(Icons.Outlined.Add, "New recording", onRecord)
-                Spacer(Modifier.width(4.dp))
-                Avatar(Prefs.name(ctx), onClick = onAccount)
+                Box {
+                    HeaderIcon(Icons.Outlined.Add, "Add") { menu = true }
+                    DropdownMenu(menu, { menu = false }, containerColor = N.Card) {
+                        DropdownMenuItem({ Text("Record a day", fontSize = 18.sp) }, { menu = false; onRecord() }, leadingIcon = { Icon(Icons.Outlined.RadioButtonChecked, null) })
+                        DropdownMenuItem({ Text("Import from file (GPX)", fontSize = 18.sp) }, { menu = false; pick.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) })
+                    }
+                }
             }
         }
+        importMessage?.let { item { Text(it, color = if (it.startsWith("Couldn't")) N.Red else N.GreenText, fontSize = 17.sp) } }
         if (searching) item {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search by day or month") })
         }
@@ -163,7 +178,7 @@ private fun DayCard(d: DaySummary, activity: String, u: Units, onClick: () -> Un
 fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit, onDeleted: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val u = remember { Units(Prefs.imperial(ctx)) }
+    val u = remember { units(ctx) }
     var deleting by remember { mutableStateOf(false) }
     val activity = remember(id) { Days.activity(ctx, id) }
 
@@ -266,9 +281,9 @@ private fun Legend(c: Color, text: String) = Row(verticalAlignment = Alignment.C
 
 /** Leaderboards. Only you for now: friends need an online server. */
 @Composable
-fun FriendsContent(reload: Int, onAccount: () -> Unit) {
+fun FriendsContent(reload: Int) {
     val ctx = LocalContext.current
-    val u = remember { Units(Prefs.imperial(ctx)) }
+    val u = remember { units(ctx) }
     var days by remember { mutableStateOf<List<DaySummary>>(emptyList()) }
     var board by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload) { days = withContext(Dispatchers.IO) { Days.list(ctx, Prefs.activeId(ctx)) } }
@@ -286,7 +301,7 @@ fun FriendsContent(reload: Int, onAccount: () -> Unit) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            SheetHeader("Friends") { Avatar(Prefs.name(ctx), onClick = onAccount) }
+            SheetHeader("Friends")
         }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
