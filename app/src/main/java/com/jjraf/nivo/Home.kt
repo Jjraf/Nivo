@@ -137,7 +137,7 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
                                 d != 0L -> DayContent(d, dayData?.takeIf { day == d }, onBack = { day = 0 }, onDeleted = { day = 0; refresh++ })
                                 r != null -> ResortContent(
                                     r, ski, skiError, onBack = { resort = null },
-                                    onExplore = { low = true; collapse() }, onExpand = { expand() }
+                                    onExplore = { scope.launch { runCatching { sheet.bottomSheetState.partialExpand() }; low = true } }, onExpand = { expand() }
                                 )
                                 t == 0 -> LogbookContent(
                                     refresh + live.id.hashCode(), onOpen = { day = it }, onRecord = onRecord,
