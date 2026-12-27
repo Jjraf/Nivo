@@ -1,5 +1,8 @@
 package com.jjraf.nivo
 
+import com.mapbox.maps.extension.style.layers.generated.LineLayer
+import com.mapbox.maps.extension.style.layers.getLayerAs
+import androidx.compose.runtime.SideEffect
 import android.content.Context
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -77,6 +80,12 @@ fun NivoMap(
     friends: String? = null,
     /** A single moving dot, for replays. */
     dot: Point? = null,
+    /** Replays: the whole day as one GeoJSON line, colour steps along it, and how much of it is drawn (0 to 1). */
+    replayLine: String? = null,
+    replayColors: List<Pair<Double, String>> = emptyList(),
+    replayProgress: Double = 0.0,
+    /** Replays: a camera moved every frame. */
+    chase: CameraOptions? = null,
     center: Point? = null,
     /** Zoom to show all of these. */
     fit: List<Point> = emptyList(),
@@ -130,6 +139,18 @@ fun NivoMap(
     LaunchedEffect(style, friends) { style?.getSourceAs<GeoJsonSource>("friends")?.data(friends ?: EMPTY) }
     LaunchedEffect(style, dot) {
         style?.getSourceAs<GeoJsonSource>("dot")?.data(dot?.let { """{"type":"Point","coordinates":[${it.longitude()},${it.latitude()}]}""" } ?: EMPTY)
+    }
+    LaunchedEffect(style, replayLine, replayColors) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>("replay")?.data(replayLine ?: EMPTY)
+        if (replayColors.isNotEmpty()) s.getLayerAs<LineLayer>("replay")?.lineGradient(
+            Expression.step(Expression.lineProgress(), Expression.color(android.graphics.Color.parseColor(replayColors.first().second)),
+                *replayColors.drop(1).flatMap { (at, c) -> listOf(Expression.literal(at), Expression.color(android.graphics.Color.parseColor(c))) }.toTypedArray())
+        )
+    }
+    SideEffect {
+        style?.getLayerAs<LineLayer>("replay")?.lineTrimOffset(listOf(replayProgress.coerceIn(0.0, 1.0), 1.0))
+        chase?.let { view.mapboxMap.setCamera(it) }
     }
     LaunchedEffect(style, threeD) {
         val s = style ?: return@LaunchedEffect
@@ -238,6 +259,11 @@ private fun addNivoLayers(s: Style) {
         lineEmissiveStrength(1.0)
         lineCap(LineCap.ROUND)
         lineJoin(LineJoin.ROUND)
+    })
+    s.addSource(geoJsonSource("replay") { data(EMPTY); lineMetrics(true) })
+    s.addLayer(lineLayer("replay", "replay") {
+        lineWidth(6.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND); lineEmissiveStrength(1.0)
+        lineTrimOffset(listOf(0.0, 1.0))
     })
     s.addSource(geoJsonSource("dot") { data(EMPTY) })
     s.addLayer(circleLayer("dot", "dot") {

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a friend on Nivo</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #020810; color: #E8EEF6; font-family: system-ui, sans-serif; }
+  main { max-width: 360px; padding: 32px 24px; text-align: center; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0 0 12px; }
+  p { color: #9FB0C4; line-height: 1.5; font-size: 16px; }
+  .code { font-family: ui-monospace, monospace; font-size: 34px; letter-spacing: 4px; color: #A0C8FE; margin: 20px 0; }
+  a.button { display: inline-block; margin-top: 8px; background: #A0C8FE; color: #0B2E57; text-decoration: none; padding: 14px 26px; border-radius: 999px; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>You're invited to ski together</h1>
+  <p>Open this link on a phone with Nivo installed and the friend request is sent for you.</p>
+  <div class="code" id="code"></div>
+  <p>Or add this friend code in Nivo under Friends.</p>
+  <a class="button" id="open" href="#">Open in Nivo</a>
+</main>
+<script>
+  var code = (location.pathname.split('/').filter(Boolean)[1] || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  document.getElementById('code').textContent = code;
+  document.getElementById('open').href = 'intent://' + location.host + '/add/' + code + '#Intent;scheme=https;package=com.jjraf.nivo;end';
+</script>
+</body>
+</html>

@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,8 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,7 +44,6 @@ fun FriendsContent(reload: Int, onLocate: (Spot) -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
-    var showQr by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Friend?>(null) }
     LaunchedEffect(reload) { mine = withContext(Dispatchers.IO) { Days.list(ctx, Prefs.activeId(ctx)) } }
 
@@ -103,18 +99,13 @@ fun FriendsContent(reload: Int, onLocate: (Spot) -> Unit) {
                     Text("Your friend code", color = N.Sub, fontSize = 15.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(social.code.ifBlank { "……" }, Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 3.sp)
-                        IconButton({ showQr = !showQr }) { Icon(Icons.Outlined.QrCode2, "Show QR code") }
-                        IconButton({
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_TEXT, "Add me as a friend on Nivo with the code ${social.code}"), "Share your friend code"))
-                        }) { Icon(Icons.Outlined.Share, "Share friend code") }
                     }
-                    if (showQr && social.code.isNotBlank()) {
-                        val qr = remember(social.code) { qrBitmap("nivo:friend:${social.code}") }
-                        Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                            Image(qr.asImageBitmap(), "QR code for ${social.code}", Modifier.size(220.dp).clip(RoundedCornerShape(12.dp)))
-                        }
+                    BigButton("Invite friends", Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Outlined.Share) {
+                        if (social.code.isBlank()) return@BigButton
+                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, "Ski with me on Nivo: ${Cloud.inviteLink(ctx, social.code)}"), "Invite friends"))
                     }
+                    Text("Friends who open your link get asked to add you. They can also type your code.", Modifier.padding(top = 8.dp), color = N.Sub, fontSize = 14.sp)
                 }
             }
             item {
@@ -215,8 +206,58 @@ private fun status(f: Friend, u: Units): String {
     return parts.joinToString(" · ") + "  ›"
 }
 
-private fun qrBitmap(text: String): Bitmap {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 512, 512)
-    val px = IntArray(512 * 512) { if (m[it % 512, it / 512]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
-    return Bitmap.createBitmap(px, 512, 512, Bitmap.Config.ARGB_8888)
+/** Shown when Nivo was opened from a friend's invite link. */
+@Composable
+fun InviteDialog() {
+    val ctx = LocalContext.current
+    val code by Cloud.invite.collectAsState()
+    val social by Cloud.state.collectAsState()
+    val c = code ?: return
+    val scope = rememberCoroutineScope()
+    var name by remember(c) { mutableStateOf<String?>(null) }
+    var message by remember(c) { mutableStateOf<String?>(null) }
+    var busy by remember(c) { mutableStateOf(false) }
+    LaunchedEffect(c, social.signedIn) {
+        if (social.signedIn) name = runCatching { Cloud.nameForCode(ctx, c) }.getOrNull()
+        if (social.signedIn && name == null) message = "This invite link doesn't work anymore. Ask your friend for a new one."
+    }
+    fun close() { Cloud.invite.value = null }
+    AlertDialog(
+        onDismissRequest = ::close,
+        title = { Text(if (name != null) "Add ${name} as a friend?" else "Friend invite") },
+        text = {
+            Column {
+                Text(
+                    when {
+                        !Cloud.configured(ctx) -> "Friends aren't available in this version."
+                        !social.signedIn -> "Sign in with Google to accept this invite. You'll see each other on the map while recording."
+                        else -> "You'll see each other on the map while recording, and on the leaderboards."
+                    }
+                )
+                message?.let { Text(it, Modifier.padding(top = 10.dp), color = N.AmberText) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                if (busy) return@TextButton
+                busy = true
+                scope.launch {
+                    runCatching {
+                        if (!social.signedIn) {
+                            val activity = generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.firstOrNull { it is android.app.Activity } as? android.app.Activity
+                                ?: error("sign-in couldn't open")
+                            Cloud.signIn(activity)
+                        } else {
+                            Cloud.addFriend(ctx, c)
+                            close()
+                        }
+                    }.onFailure { message = Cloud.explain(it).ifBlank { null } }
+                    busy = false
+                }
+            }, enabled = Cloud.configured(ctx) && !(social.signedIn && name == null)) {
+                Text(if (busy) "Please wait…" else if (social.signedIn) "Add" else "Sign in with Google")
+            }
+        },
+        dismissButton = { TextButton(::close) { Text("Not now") } }
+    )
 }

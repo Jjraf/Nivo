@@ -192,6 +192,27 @@ object Cloud {
         db.updateChildren(mapOf("friends/$me/$friend" to null, "friends/$friend/$me" to null)).await()
     }
 
+    // --- Invite links ---
+
+    /** A code from an invite link that was opened, waiting to be confirmed on the Friends tab. */
+    val invite = MutableStateFlow<String?>(null)
+
+    fun inviteLink(c: Context, code: String) = "https://${c.getString(R.string.invite_host)}/add/$code"
+
+    /** Picks the code out of https://<host>/add/CODE. */
+    fun handleLink(uri: android.net.Uri?) {
+        if (uri == null || uri.pathSegments.firstOrNull() != "add") return
+        val code = uri.pathSegments.getOrNull(1)?.uppercase()?.filter { it.isLetterOrDigit() }?.take(6) ?: return
+        if (code.length == 6) invite.value = code
+    }
+
+    /** The name behind a friend code, to show before sending the request. */
+    suspend fun nameForCode(c: Context, code: String): String? {
+        val db = db(c) ?: return null
+        val uid = db.child("codes/$code").get().await().getValue(String::class.java) ?: return null
+        return db.child("users/$uid/name").get().await().getValue(String::class.java)
+    }
+
     // --- Sharing while recording ---
 
     private var lastShare = 0L

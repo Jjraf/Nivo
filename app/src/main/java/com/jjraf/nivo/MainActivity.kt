@@ -14,7 +14,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        setContent { NivoTheme { Surface(color = N.Bg, contentColor = N.Text) { Nav() } } }
+        Cloud.handleLink(intent?.data)
+        setContent { NivoTheme { Surface(color = N.Bg, contentColor = N.Text) { Nav(); InviteDialog() } } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        Cloud.handleLink(intent.data)
     }
 
     override fun onResume() {

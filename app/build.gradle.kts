@@ -23,6 +23,10 @@ android {
         // Without it Nivo works but friends are switched off.
         val fb = firebaseConfig(System.getenv("GOOGLE_SERVICES_JSON").orEmpty())
         fb.forEach { (k, v) -> resValue("string", k, v) }
+        // Friend invite links: https://<project>.web.app/add/CODE opens Nivo.
+        val inviteHost = fb["fb_project"].orEmpty().let { if (it.isBlank()) "invites.invalid" else "$it.web.app" }
+        manifestPlaceholders["inviteHost"] = inviteHost
+        resValue("string", "invite_host", inviteHost)
 
         // Phones are arm. The phone test passes -PemulatorAbi for its x86 emulator.
         ndk { abiFilters += (project.findProperty("emulatorAbi") as String?)?.let { listOf(it) } ?: listOf("arm64-v8a", "armeabi-v7a") }
@@ -78,7 +82,6 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-    implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.media:media:1.7.0")
 
     implementation("com.mapbox.maps:android-ndk27:11.25.0")

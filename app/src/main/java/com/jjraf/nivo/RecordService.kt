@@ -368,6 +368,7 @@ class RecordService : Service() {
         if (fallback != null || !s.recording) return b.setContentTitle("Nivo").setContentText(fallback ?: "Starting").build()
 
         val u = units(this)
+        if (Build.VERSION.SDK_INT >= 36) return liveUpdate(s, u, open)
         val fresh = s.lastFix != 0L && System.currentTimeMillis() - s.lastFix < 10_000
         val title = when {
             s.paused -> "Paused"
@@ -405,6 +406,37 @@ class RecordService : Service() {
             .addAction(icon, label, pi)
             .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0))
             .build()
+    }
+
+    /**
+     * Android 16 and newer: a live update, shown on the lock screen and as a pill in the status bar
+     * even when other notifications are hidden. Distance, time and top speed, with Pause or Resume.
+     */
+    private fun liveUpdate(s: Live, u: Units, open: PendingIntent): Notification {
+        val action = if (s.paused) RESUME else PAUSE
+        val pi = PendingIntent.getService(this, if (s.paused) 11 else 10, Intent(this, RecordService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+        val time = duration(s.recordedMs)
+        val text = "${u.distance(s.stats.distance)} · $time · ${u.speed(s.stats.maxSpeed)} top"
+        val b = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(if (s.paused) "Paused" else "Recording")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(open)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(this, if (s.paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause),
+                    if (s.paused) "Resume" else "Pause", pi
+                ).build()
+            )
+        // The pill in the status bar shows the time recorded, as h:mm.
+        val mins = s.recordedMs / 60_000
+        val pill = if (s.paused) "Paused" else "%d:%02d".format(mins / 60, mins % 60)
+        runCatching { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, pill) }
+        runCatching { b.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true) }
+        return b.build()
     }
 
     private var art: Bitmap? = null

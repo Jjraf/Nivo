@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.jjraf.nivo",
+    "sha256_cert_fingerprints": ["20:C8:D6:D5:E8:F8:CC:2D:C5:F2:71:04:02:A9:8C:BC:84:D5:C5:2D:E4:85:79:E4:43:80:AB:29:62:74:F3:FF"]
+  }
+}]

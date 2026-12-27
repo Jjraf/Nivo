@@ -1,0 +1,23 @@
+name: Invite links
+# Publishes the small web page behind friend invite links (https://<project>.web.app/add/CODE)
+# and the file that lets Android open those links straight in Nivo.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["hosting/**", ".github/workflows/hosting.yml"]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: project
+        env: { GS: "${{ secrets.GOOGLE_SERVICES_JSON }}" }
+        run: echo "id=$(echo "$GS" | jq -r .project_info.project_id)" >> "$GITHUB_OUTPUT"
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ steps.project.outputs.id }}
+          entryPoint: hosting
+          channelId: live
