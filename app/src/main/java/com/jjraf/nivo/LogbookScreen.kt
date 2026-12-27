@@ -175,12 +175,15 @@ private fun DayCard(d: DaySummary, activity: String, u: Units, onClick: () -> Un
 }
 
 @Composable
-fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit, onDeleted: () -> Unit) {
+fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit, onDeleted: () -> Unit, onReplay: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val u = remember { units(ctx) }
     var deleting by remember { mutableStateOf(false) }
     val activity = remember(id) { Days.activity(ctx, id) }
+    var records by remember(id) { mutableStateOf<List<Records.Record>>(emptyList()) }
+    var sharing by remember { mutableStateOf(false) }
+    LaunchedEffect(id) { records = withContext(Dispatchers.IO) { Records.forDay(Days.list(ctx, Prefs.activeId(ctx)), id, u) } }
 
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp),
@@ -217,6 +220,41 @@ fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit,
             }
         }
         item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BigButton("Replay", Modifier.weight(1f), color = N.Card, icon = Icons.Outlined.PlayCircle) { onReplay() }
+                BigButton(if (sharing) "Making…" else "Share", Modifier.weight(1f), icon = Icons.Outlined.Share) {
+                    if (sharing) return@BigButton
+                    sharing = true
+                    scope.launch {
+                        runCatching {
+                            val f = withContext(Dispatchers.IO) { ShareCard.make(ctx, id, chunks, s, records) }
+                            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+                            ctx.startActivity(Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share your day"
+                            ))
+                        }
+                        sharing = false
+                    }
+                }
+            }
+        }
+        if (records.isNotEmpty()) item {
+            NCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.EmojiEvents, null, tint = N.AmberText, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (records.size == 1) "Personal record" else "${records.size} personal records", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                }
+                records.forEach { r ->
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        Text(r.label, Modifier.weight(1f), fontSize = 17.sp, color = N.Sub)
+                        Text(r.value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = N.AmberText)
+                    }
+                }
+            }
+        }
+        item {
             NCard {
                 Text("Altitude", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 AltitudeView(chunks, s, Modifier.fillMaxWidth().height(130.dp).padding(top = 8.dp))
@@ -250,7 +288,7 @@ fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit,
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigButton("Share GPX", Modifier.weight(1f), icon = Icons.Outlined.Share) {
+                BigButton("Export GPX", Modifier.weight(1f), color = N.Card, icon = Icons.Outlined.FileDownload) {
                     scope.launch {
                         val f = withContext(Dispatchers.IO) { Days.exportGpx(ctx, id) }
                         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)

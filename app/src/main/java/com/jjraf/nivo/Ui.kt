@@ -18,7 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -298,5 +298,38 @@ fun ListRow(icon: ImageVector, iconBg: Color, title: String, sub: String? = null
             Text(title, fontSize = 20.sp)
             sub?.let { Text(it, fontSize = 15.sp, color = N.Sub) }
         }
+    }
+}
+
+/** Opens a time picker for the last-chair reminder; "Off" turns it off. */
+fun pickLastChair(c: android.content.Context, done: (Int) -> Unit) {
+    val now = Prefs.lastChair(c).takeIf { it >= 0 } ?: (16 * 60)
+    val d = android.app.TimePickerDialog(c, { _, h, m -> Prefs.setLastChair(c, h * 60 + m); RecordService.remindersChanged(c); done(h * 60 + m) },
+        now / 60, now % 60, android.text.format.DateFormat.is24HourFormat(c))
+    d.setTitle("Last chair")
+    d.setButton(android.content.DialogInterface.BUTTON_NEUTRAL, "Off") { _, _ -> Prefs.setLastChair(c, -1); RecordService.remindersChanged(c); done(-1) }
+    d.show()
+}
+
+fun lastChairText(minutes: Int): String = if (minutes < 0) "Off" else
+    java.time.LocalTime.of(minutes / 60, minutes % 60).format(java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT))
+
+/** "Last chair · 4:00 PM", tap to change. */
+@Composable
+fun LastChairRow(modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var minutes by remember { mutableIntStateOf(Prefs.lastChair(ctx)) }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(N.Card).clickable { pickLastChair(ctx) { minutes = it } }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(androidx.compose.material.icons.Icons.Outlined.NotificationsActive, null, tint = if (minutes >= 0) N.AmberText else N.Sub)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Last chair reminder", fontSize = 17.sp)
+            Text(if (minutes < 0) "Off · get a warning before lifts close" else "Warns 30 and 10 minutes before ${lastChairText(minutes)}", fontSize = 14.sp, color = N.Sub)
+        }
+        Text(lastChairText(minutes), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (minutes >= 0) N.AmberText else N.Sub)
     }
 }

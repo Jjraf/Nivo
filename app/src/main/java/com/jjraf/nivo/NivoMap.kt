@@ -75,6 +75,8 @@ fun NivoMap(
     route: String? = null,
     /** GeoJSON from friendsJson. */
     friends: String? = null,
+    /** A single moving dot, for replays. */
+    dot: Point? = null,
     center: Point? = null,
     /** Zoom to show all of these. */
     fit: List<Point> = emptyList(),
@@ -126,6 +128,9 @@ fun NivoMap(
     LaunchedEffect(style, ski) { style?.getSourceAs<GeoJsonSource>("ski")?.data(ski ?: EMPTY) }
     LaunchedEffect(style, route) { style?.getSourceAs<GeoJsonSource>("route")?.data(route ?: EMPTY) }
     LaunchedEffect(style, friends) { style?.getSourceAs<GeoJsonSource>("friends")?.data(friends ?: EMPTY) }
+    LaunchedEffect(style, dot) {
+        style?.getSourceAs<GeoJsonSource>("dot")?.data(dot?.let { """{"type":"Point","coordinates":[${it.longitude()},${it.latitude()}]}""" } ?: EMPTY)
+    }
     LaunchedEffect(style, threeD) {
         val s = style ?: return@LaunchedEffect
         if (threeD) s.setTerrain(terrain("dem") { exaggeration(1.3) }) else s.setStyleTerrain(Value.nullValue())
@@ -233,6 +238,15 @@ private fun addNivoLayers(s: Style) {
         lineEmissiveStrength(1.0)
         lineCap(LineCap.ROUND)
         lineJoin(LineJoin.ROUND)
+    })
+    s.addSource(geoJsonSource("dot") { data(EMPTY) })
+    s.addLayer(circleLayer("dot", "dot") {
+        circleRadius(9.0)
+        circleColor("#FFFFFF")
+        circleStrokeColor("#2671CB")
+        circleStrokeWidth(5.0)
+        circleEmissiveStrength(1.0)
+        circlePitchAlignment(CirclePitchAlignment.VIEWPORT)
     })
     s.addSource(geoJsonSource("friends") { data(EMPTY) })
     s.addLayer(circleLayer("friend-dots", "friends") {

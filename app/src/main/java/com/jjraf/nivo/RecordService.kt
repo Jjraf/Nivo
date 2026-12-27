@@ -47,6 +47,9 @@ class RecordService : Service() {
         private const val PAUSE = "pause"
         private const val RESUME = "resume"
         private const val FINISH = "finish"
+        private const val REMIND = "remind"
+        private const val REMINDERS = "reminders"
+        private const val REMIND_ID = 2
         private const val CHANNEL = "recording"
         private const val NOTE_ID = 1
         private const val WORST_ACCURACY_M = 40f
@@ -63,6 +66,9 @@ class RecordService : Service() {
         fun pause(c: Context) = send(c, PAUSE)
         fun resume(c: Context) = send(c, RESUME)
         fun finish(c: Context) = send(c, FINISH)
+
+        /** After the last-chair time changes: sets the reminders again if a day is being recorded. */
+        fun remindersChanged(c: Context) { if (_live.value.recording) send(c, REMIND) }
 
         /** Called when the app opens: continues a recording that Android killed. */
         fun continueIfInterrupted(c: Context) {
@@ -103,17 +109,22 @@ class RecordService : Service() {
         locations = getSystemService(LocationManager::class.java)
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nivo:recording")
         wake.setReferenceCounted(false)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW)
-        )
+        getSystemService(NotificationManager::class.java).apply {
+            createNotificationChannel(NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            })
+            createNotificationChannel(NotificationChannel(REMINDERS, "Last chair and records", NotificationManager.IMPORTANCE_HIGH).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            })
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(NOTE_ID, notification("Starting"), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                startForeground(NOTE_ID, if (_live.value.recording) notification() else notification("Starting"), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             } else {
-                startForeground(NOTE_ID, notification("Starting"))
+                startForeground(NOTE_ID, if (_live.value.recording) notification() else notification("Starting"))
             }
         } catch (e: Exception) {
             // Android can refuse this after killing the app. Opening Nivo continues the recording.
@@ -130,6 +141,7 @@ class RecordService : Service() {
                     PAUSE -> setPaused(true)
                     RESUME -> setPaused(false)
                     FINISH -> end()
+                    REMIND -> scheduleReminders()
                 }
             } catch (e: Exception) {
                 _live.value = _live.value.copy(error = "Recording problem: ${e.message}")
@@ -154,6 +166,38 @@ class RecordService : Service() {
         publish(force = true)
         if (!paused) listen()
         notifyNow()
+        scheduleReminders()
+    }
+
+    private val reminderToken = Any()
+
+    /** Warns 30 and 10 minutes before the last chair, while recording. */
+    private fun scheduleReminders() {
+        handler.removeCallbacksAndMessages(reminderToken)
+        val minutes = Prefs.lastChair(this)
+        if (minutes < 0 || id == 0L) return
+        val close = java.time.LocalDate.now().atTime(minutes / 60, minutes % 60)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        for (before in listOf(30, 10)) {
+            val at = close - before * 60_000L
+            val wait = at - System.currentTimeMillis()
+            if (wait > 0) handler.postAtTime({ remind(before, close) }, reminderToken, android.os.SystemClock.uptimeMillis() + wait)
+        }
+    }
+
+    private fun remind(before: Int, close: Long) {
+        if (id == 0L) return
+        alert("Last chair in $before minutes", "Lifts close at ${clock(close)}.")
+    }
+
+    private fun alert(title: String, text: String) {
+        getSystemService(NotificationManager::class.java).notify(
+            REMIND_ID, Notification.Builder(this, REMINDERS)
+                .setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
+                .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+                .build()
+        )
     }
 
     private fun setPaused(paused: Boolean) {
@@ -181,7 +225,16 @@ class RecordService : Service() {
         val finished = if (id != 0L) id else Prefs.activeId(this)
         if (finished != 0L && Days.load(this, finished).sumOf { it.size } < 2) Days.delete(this, finished)
         Cloud.stopSharing(this)
-        if (finished != 0L) runCatching { Days.list(this, 0).firstOrNull { it.id == finished }?.let { Cloud.uploadDay(this, it) } }
+        handler.removeCallbacksAndMessages(reminderToken)
+        if (finished != 0L) runCatching {
+            val all = Days.list(this, 0)
+            all.firstOrNull { it.id == finished }?.let { Cloud.uploadDay(this, it) }
+            val prs = Records.forDay(all, finished, units(this))
+            if (prs.isNotEmpty()) alert(
+                if (prs.size == 1) "New personal record" else "${prs.size} new personal records",
+                prs.joinToString(" · ") { "${it.label} ${it.value}" }
+            )
+        }
         Prefs.setActive(this, 0, false)
         id = 0
         chunks.clear()
@@ -271,21 +324,40 @@ class RecordService : Service() {
     private fun notifyNow() {
         val s = _live.value
         if (!s.recording) return
-        val u = units(this)
-        val text = "${runs(s.stats.runs.size)} · ${u.height(s.stats.vertical)} vertical"
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTE_ID, notification(if (s.paused) "Paused · $text" else text))
+        getSystemService(NotificationManager::class.java).notify(NOTE_ID, notification())
     }
 
-    private fun notification(text: String): Notification = Notification.Builder(this, CHANNEL)
-        .setSmallIcon(R.drawable.ic_stat)
-        .setContentTitle("Nivo is recording")
-        .setContentText(text)
-        .setOngoing(true)
-        .setContentIntent(
-            PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    /** Stats and a Pause or Resume button, readable on the lock screen. */
+    private fun notification(fallback: String? = null): Notification {
+        val s = _live.value
+        val u = units(this)
+        val b = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+        if (fallback != null || !s.recording) return b.setContentTitle("Nivo").setContentText(fallback ?: "Starting").build()
+        val stats = "${runs(s.stats.runs.size)} · ${u.height(s.stats.vertical)} · ${u.speed(s.stats.maxSpeed)} top"
+        val fresh = s.lastFix != 0L && System.currentTimeMillis() - s.lastFix < 10_000
+        val title = when {
+            s.paused -> "Paused · ${duration(s.recordedMs)} recorded"
+            fresh -> "Recording · ${u.speed(s.speed)}"
+            else -> "Recording · looking for GPS"
+        }
+        b.setContentTitle(title).setContentText(stats)
+        if (!s.paused) b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - s.recordedMs).setShowWhen(true)
+        val action = if (s.paused) RESUME else PAUSE
+        val pi = PendingIntent.getService(this, if (s.paused) 11 else 10, Intent(this, RecordService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+        b.addAction(
+            Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, if (s.paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause),
+                if (s.paused) "Resume" else "Pause", pi
+            ).build()
         )
-        .build()
+        return b.build()
+    }
 
     override fun onDestroy() {
         stopListening()

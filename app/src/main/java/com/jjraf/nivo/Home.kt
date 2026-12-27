@@ -63,6 +63,7 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var resort by remember { mutableStateOf<Resort?>(null) }
     var paperMap by remember { mutableStateOf<Resort?>(null) }
+    var replay by remember { mutableLongStateOf(0L) }
     var day by remember { mutableLongStateOf(0L) }
     var refresh by remember { mutableIntStateOf(0) }
     var look by remember { mutableStateOf(Prefs.look(ctx)) }
@@ -152,7 +153,7 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
                     Box(Modifier.fillMaxWidth().fillMaxHeight(0.94f)) {
                         AnimatedContent(Triple(tab, resort, day), label = "sheet") { (t, r, d) ->
                             when {
-                                d != 0L -> DayContent(d, dayData?.takeIf { day == d }, onBack = { day = 0 }, onDeleted = { day = 0; refresh++ })
+                                d != 0L -> DayContent(d, dayData?.takeIf { day == d }, onBack = { day = 0 }, onDeleted = { day = 0; refresh++ }, onReplay = { replay = d })
                                 r != null -> ResortContent(
                                     r, ski, skiError, onBack = { resort = null },
                                     onExplore = { hide() }, onPaperMap = { paperMap = r }
@@ -192,6 +193,7 @@ fun Home(onRecord: () -> Unit, onAccount: () -> Unit) {
         )
     }
     paperMap?.let { PaperMapScreen(it) { paperMap = null } }
+    if (replay != 0L) dayData?.takeIf { day == replay }?.let { ReplayScreen(replay, it.first, it.second) { replay = 0 } }
 }
 
 /** What's left of the sheet in full-screen map mode. Tap or swipe up to bring it back. */

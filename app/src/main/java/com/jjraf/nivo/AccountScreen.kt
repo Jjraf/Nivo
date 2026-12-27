@@ -185,6 +185,7 @@ private fun SettingsPage() {
     var mapBytes by remember { mutableLongStateOf(MapLibrary.bytes(ctx)) }
     val social by Cloud.state.collectAsState()
     var share by remember { mutableStateOf(Prefs.shareLive(ctx)) }
+    var chair by remember { mutableIntStateOf(Prefs.lastChair(ctx)) }
     var check by remember { mutableIntStateOf(0) }
     val update by Updater.state.collectAsState()
     // Re-checked when you come back from Android's settings.
@@ -209,6 +210,8 @@ private fun SettingsPage() {
                 ChoiceRow("Activity", listOf("Skis", "Snowboard"), if (activity == "Skis") 0 else 1) { activity = if (it == 0) "Skis" else "Snowboard"; Prefs.setActivity(ctx, activity) }
                 Divider()
                 SwitchRow("Keep screen on", "While the recording screen is open. Uses more battery.", screenOn) { screenOn = it; Prefs.setKeepScreenOn(ctx, it) }
+                Divider()
+                TapRow("Last chair reminder · ${lastChairText(chair)}", "A warning 30 and 10 minutes before lifts close, while recording.") { pickLastChair(ctx) { chair = it } }
                 Divider()
                 if (background) TapRow("Record with the screen off", "Allowed. Recording continues while the screen is off.") {}
                 else TapRow("Record with the screen off", "Not allowed yet. Tap to let Nivo record while the screen is off.", N.AmberText) {

@@ -158,6 +158,7 @@ fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit, onSettings: () -> U
                         }
                         BigButton("Finish", Modifier.weight(1f), color = N.Blue, icon = Icons.Filled.Stop) { finishing = true }
                     }
+                    LastChairRow()
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -179,7 +180,8 @@ fun RecordScreen(onBack: () -> Unit, onFinished: () -> Unit, onSettings: () -> U
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Outlined.Settings, "Settings", Modifier.size(32.dp), tint = N.Blue) }
                     }
-                    Text("Start before your first lift and leave it running all day. You can lock your phone.", fontSize = 16.sp, color = N.Sub)
+                    LastChairRow()
+                    Text("Start before your first lift and leave it running all day. You can lock your phone and pause from the lock screen.", fontSize = 16.sp, color = N.Sub)
                 }
             }
         }

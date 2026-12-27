@@ -18,6 +18,10 @@ object Prefs {
     fun keepScreenOn(c: Context) = sp(c).getBoolean("screenOn", false)
     fun setKeepScreenOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("screenOn", v).apply()
 
+    /** Minutes after midnight, or -1 for no reminder. */
+    fun lastChair(c: Context) = sp(c).getInt("lastChair", -1)
+    fun setLastChair(c: Context, v: Int) = sp(c).edit().putInt("lastChair", v).apply()
+
     fun shareLive(c: Context) = sp(c).getBoolean("shareLive", true)
     fun setShareLive(c: Context, v: Boolean) = sp(c).edit().putBoolean("shareLive", v).apply()
 
