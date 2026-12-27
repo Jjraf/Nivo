@@ -42,12 +42,12 @@ object ShareCard {
             "TOP SPEED" to u.speed(s.maxSpeed), "RUNS" to "${s.runs.size}"
         )
         tiles.forEachIndexed { i, (label, value) ->
-            val x = 64f + (i % 2) * 490f; val y = MAP_H + 105f + (i / 2) * 150f
+            val x = 64f + (i % 2) * 490f; val y = MAP_H + 70f + (i / 2) * 135f
             text(label, x, y, 28f, Color.rgb(140, 150, 165))
-            text(value, x, y + 66f, 62f, Color.WHITE)
+            text(value, x, y + 62f, 58f, Color.WHITE)
         }
         if (records.isNotEmpty()) {
-            var x = 64f; val y = H - 82f
+            var x = 64f; val y = H - 52f
             p.textSize = 30f; p.typeface = bold
             for (r in records.take(3)) {
                 val label = "PR · ${r.label}"
@@ -57,8 +57,8 @@ object ShareCard {
                 text(label, x + 22f, y - 4f, 30f, Color.rgb(245, 185, 92))
                 x += w + 14f
             }
-        } else text(duration(s.recordedMs) + " on the mountain", 64f, H - 70f, 32f, Color.rgb(140, 150, 165), Typeface.DEFAULT)
-        text("NIVO", W - 64f, H - 70f, 34f, Color.rgb(160, 200, 254), align = Paint.Align.RIGHT)
+        } else text(duration(s.recordedMs) + " on the mountain", 64f, H - 52f, 32f, Color.rgb(140, 150, 165), Typeface.DEFAULT)
+        text("NIVO", W - 64f, H - 52f, 34f, Color.rgb(160, 200, 254), align = Paint.Align.RIGHT)
 
         val f = File(c.cacheDir, "export/nivo-day-$id.jpg").apply { parentFile?.mkdirs() }
         f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
@@ -75,7 +75,7 @@ object ShareCard {
         fun mx(lon: Double, z: Int) = (lon + 180) / 360 * 256 * (1 shl z)
         fun my(lat: Double, z: Int): Double { val sn = sin(Math.toRadians(lat)); return (0.5 - ln((1 + sn) / (1 - sn)) / (4 * PI)) * 256 * (1 shl z) }
         // Pick the zoom where the route fills about 80% of the picture.
-        var z = 16
+        var z = 15
         while (z > 8 && (mx(e0, z) - mx(w0, z) > W * 0.8 || my(s0, z) - my(n0, z) > MAP_H * 0.72)) z--
         val cx = (mx(w0, z) + mx(e0, z)) / 2; val cy = (my(n0, z) + my(s0, z)) / 2 + MAP_H * 0.06
         val left = cx - W / 2.0; val top = cy - MAP_H / 2.0

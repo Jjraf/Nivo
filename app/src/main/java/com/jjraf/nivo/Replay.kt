@@ -32,16 +32,17 @@ fun ReplayScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: () -> 
     val pts = remember(chunks) { chunks.flatten().let { all -> val step = max(1, all.size / 3000); all.filterIndexed { i, _ -> i % step == 0 || i == all.lastIndex } } }
     if (pts.size < 2) { onClose(); return }
     val start = pts.first().t; val end = pts.last().t
-    val lengths = listOf(30_000L to "30 s", 60_000L to "1 min", 120_000L to "2 min")
-    var length by remember { mutableIntStateOf(0) }
+    // Playback speeds. Starts at the one that plays the whole day in about a minute.
+    val speeds = listOf(1, 3, 10, 30, 60, 120, 300, 600, 1200)
+    var speed by remember { mutableIntStateOf(speeds.indices.minBy { kotlin.math.abs((end - start) / speeds[it] - 60_000L) }) }
     var t by remember { mutableLongStateOf(start) }
     var playing by remember { mutableStateOf(true) }
     val fit = remember(pts) { listOf(Point.fromLngLat(pts.minOf { it.lon }, pts.minOf { it.lat }), Point.fromLngLat(pts.maxOf { it.lon }, pts.maxOf { it.lat })) }
 
-    LaunchedEffect(playing, length) {
+    LaunchedEffect(playing, speed) {
         if (!playing) return@LaunchedEffect
         if (t >= end) t = start
-        val ratio = (end - start).toDouble() / lengths[length].first
+        val ratio = speeds[speed].toDouble()
         var last = withFrameMillis { it }
         while (playing && t < end) {
             val now = withFrameMillis { it }
@@ -91,9 +92,17 @@ fun ReplayScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: () -> 
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = N.Blue, contentColor = N.OnBlue)
                 ) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", Modifier.size(34.dp)) }
                 Spacer(Modifier.width(16.dp))
-                Text("Length", color = N.Sub, fontSize = 15.sp)
-                Spacer(Modifier.width(10.dp))
-                Segmented(lengths.map { it.second }, length) { length = it }
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("${speeds[speed]}×", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(8.dp))
+                        Text("whole day in ${duration((end - start) / speeds[speed])}", fontSize = 14.sp, color = N.Sub, modifier = Modifier.padding(bottom = 3.dp))
+                    }
+                    Slider(
+                        value = speed.toFloat(), onValueChange = { speed = it.toInt() }, valueRange = 0f..(speeds.size - 1).toFloat(), steps = speeds.size - 2,
+                        colors = SliderDefaults.colors(thumbColor = N.AmberText, activeTrackColor = N.AmberText, inactiveTrackColor = N.Tile)
+                    )
+                }
             }
         }
     }
