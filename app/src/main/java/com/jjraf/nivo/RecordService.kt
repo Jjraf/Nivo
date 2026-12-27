@@ -11,6 +11,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -239,6 +244,7 @@ class RecordService : Service() {
         id = 0
         chunks.clear()
         _live.value = Live()
+        releaseSession()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -327,39 +333,102 @@ class RecordService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTE_ID, notification())
     }
 
-    /** Stats and a Pause or Resume button, readable on the lock screen. */
+    // Shown like a music player, so the stats and buttons appear on the lock screen even when
+    // notifications there are hidden. Pause and Resume are custom buttons, not play/pause, so
+    // headphone buttons keep controlling music.
+    private var session: android.support.v4.media.session.MediaSessionCompat? = null
+
+    private fun session(): android.support.v4.media.session.MediaSessionCompat = session ?: android.support.v4.media.session.MediaSessionCompat(this, "Nivo").apply {
+        setCallback(object : android.support.v4.media.session.MediaSessionCompat.Callback() {
+            override fun onCustomAction(action: String, extras: Bundle?) {
+                handler.post { if (action == PAUSE) setPaused(true) else if (action == RESUME) setPaused(false) }
+            }
+            override fun onMediaButtonEvent(mediaButtonEvent: Intent?) = false
+        }, handler)
+        setSessionActivity(PendingIntent.getActivity(this@RecordService, 0, Intent(this@RecordService, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+        isActive = true
+        session = this
+    }
+
+    private fun releaseSession() {
+        session?.run { isActive = false; release() }
+        session = null
+    }
+
+    /** Live stats with a Pause or Resume button, on the lock screen as a music-style player. */
     private fun notification(fallback: String? = null): Notification {
         val s = _live.value
-        val u = units(this)
-        val b = Notification.Builder(this, CHANNEL)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val b = androidx.core.app.NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(open)
         if (fallback != null || !s.recording) return b.setContentTitle("Nivo").setContentText(fallback ?: "Starting").build()
-        val stats = "${runs(s.stats.runs.size)} · ${u.height(s.stats.vertical)} · ${u.speed(s.stats.maxSpeed)} top"
+
+        val u = units(this)
         val fresh = s.lastFix != 0L && System.currentTimeMillis() - s.lastFix < 10_000
         val title = when {
-            s.paused -> "Paused · ${duration(s.recordedMs)} recorded"
-            fresh -> "Recording · ${u.speed(s.speed)}"
+            s.paused -> "Paused"
+            fresh -> "${u.speed(s.speed)} · Recording"
             else -> "Recording · looking for GPS"
         }
-        b.setContentTitle(title).setContentText(stats)
-        if (!s.paused) b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - s.recordedMs).setShowWhen(true)
+        val stats = "${runs(s.stats.runs.size)} · ${u.height(s.stats.vertical)} · ${u.speed(s.stats.maxSpeed)} top"
+        val time = "${duration(s.recordedMs)} recorded"
+
+        val ms = session()
         val action = if (s.paused) RESUME else PAUSE
-        val pi = PendingIntent.getService(this, if (s.paused) 11 else 10, Intent(this, RecordService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
-        b.addAction(
-            Notification.Action.Builder(
-                android.graphics.drawable.Icon.createWithResource(this, if (s.paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause),
-                if (s.paused) "Resume" else "Pause", pi
-            ).build()
+        val icon = if (s.paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause
+        val label = if (s.paused) "Resume" else "Pause"
+        ms.setMetadata(
+            android.support.v4.media.MediaMetadataCompat.Builder()
+                .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE, title)
+                .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ARTIST, stats)
+                .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ALBUM, time)
+                .putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ART, artwork(s, u, fresh))
+                .build()
         )
-        return b.build()
+        ms.setPlaybackState(
+            android.support.v4.media.session.PlaybackStateCompat.Builder()
+                .setState(
+                    if (s.paused) android.support.v4.media.session.PlaybackStateCompat.STATE_PAUSED else android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING,
+                    android.support.v4.media.session.PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 0f
+                )
+                .setActions(0)
+                .addCustomAction(android.support.v4.media.session.PlaybackStateCompat.CustomAction.Builder(action, label, icon).build())
+                .build()
+        )
+        val pi = PendingIntent.getService(this, if (s.paused) 11 else 10, Intent(this, RecordService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+        return b.setContentTitle(title).setContentText(stats).setSubText(time)
+            .setLargeIcon(artwork(s, u, fresh))
+            .addAction(icon, label, pi)
+            .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0))
+            .build()
+    }
+
+    private var art: Bitmap? = null
+    private var artKey = ""
+
+    /** The "album cover": your speed, big, in Nivo's colours. */
+    private fun artwork(s: Live, u: Units, fresh: Boolean): Bitmap {
+        val (value, unit) = if (s.paused) "II" to "PAUSED" else if (fresh) u.speedParts(s.speed).let { it.first.substringBefore('.').substringBefore(',') to it.second.uppercase() } else "–" to "GPS"
+        val key = "$value$unit${s.stats.runs.size}"
+        art?.takeIf { key == artKey }?.let { return it }
+        val size = 512
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(if (s.paused) Color.rgb(74, 56, 31) else Color.rgb(12, 58, 107))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER }
+        p.color = Color.WHITE; p.textSize = 220f; c.drawText(value, size / 2f, 300f, p)
+        p.color = if (s.paused) Color.rgb(245, 185, 92) else Color.rgb(160, 200, 254); p.textSize = 60f; c.drawText(unit, size / 2f, 390f, p)
+        p.textSize = 44f; p.color = Color.argb(200, 255, 255, 255); c.drawText(runs(s.stats.runs.size), size / 2f, 466f, p)
+        art = bmp; artKey = key
+        return bmp
     }
 
     override fun onDestroy() {
+        releaseSession()
         stopListening()
         runCatching { writer?.close() }
         thread.quitSafely()

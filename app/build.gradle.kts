@@ -79,6 +79,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.media:media:1.7.0")
 
     implementation("com.mapbox.maps:android-ndk27:11.25.0")
 
