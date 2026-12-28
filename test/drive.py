@@ -87,6 +87,12 @@ print("LOGBOOK", texts())
 if not find("Skis · 2 runs"): fail("expected a day with 2 runs")
 tap("Skis · 2 runs"); time.sleep(12); alive(); shot("7-day")
 # Share: the mountain picture
+def scroll_to(text):
+    for _ in range(6):
+        b = find(text)
+        if b and b[3] - b[1] < 400 and b[3] < 2000: return
+        adb("shell", "input", "swipe", "540", "1900", "540", "1350", "400"); time.sleep(1.5)
+scroll_to("Share")
 tap("Share"); t0 = time.time()
 while time.time() - t0 < 150 and not find("Preview") and not find("needs an internet connection"): time.sleep(5)
 alive(); print("MOUNTAIN", round(time.time() - t0), "s", texts()); shot("7a-mountain")
@@ -94,6 +100,7 @@ if not find("Preview"): fail("the mountain picture wasn't made")
 tap("Black"); time.sleep(4); shot("7b-black")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
 # Replay, then export the flyover video
+scroll_to("Replay")
 tap("Replay"); time.sleep(6); shot("7c-replay")
 tap("Export video"); t0 = time.time()
 while time.time() - t0 < 480 and not find("Saved to your gallery") and not find("Couldn't make the video"):
