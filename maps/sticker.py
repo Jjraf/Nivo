@@ -202,6 +202,27 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     c.set_dash([])
     # Each run is its own see-through strand: repeated trails show as several lines, deeper where they overlap.
     runs = [[proj(*tex(*q), lift=2) for q in s] for kind, s in segs if kind == "run"]
+    # Laps of the same trail (same start and finish) side by side, so each one shows.
+    raw = [s for kind, s in segs if kind == "run"]
+    def near(a, b): return math.hypot((a[0]-b[0])*111000, (a[1]-b[1])*111000*math.cos(math.radians(a[0]))) < 120
+    lane = [0]*len(raw); groups = []
+    for i, r in enumerate(raw):
+        for g in groups:
+            if near(r[0], raw[g[0]][0]) and near(r[-1], raw[g[0]][-1]): g.append(i); break
+        else: groups.append([i])
+    for g in groups:
+        for n, i in enumerate(g): lane[i] = (n + 1)//2 * (1 if n % 2 else -1) if len(g) > 1 else 0
+        if len(g) % 2 == 0:
+            for i in g: lane[i] += 0.5
+    def shift(p, by):
+        if by == 0: return p
+        out = []
+        for j in range(len(p)):
+            a = p[max(j-3, 0)]; b = p[min(j+3, len(p)-1)]
+            dx, dy = b[0]-a[0], b[1]-a[1]; L = math.hypot(dx, dy) or 1
+            out.append((p[j][0] - dy/L*by, p[j][1] + dx/L*by))
+        return out
+    runs = [shift(p, lane[i]*6.5) for i, p in enumerate(runs)]
     for p in runs:
         c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
         c.set_line_width(8.5); c.set_source_rgba(1, 1, 1, 0.65); c.stroke()
