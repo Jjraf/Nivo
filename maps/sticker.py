@@ -122,9 +122,11 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
         n = ybot - ytop
         f = np.linspace(0, 1, n)[:, None]
         # Strata: dark slate with faint bands, lit a little on the left.
-        side = 0.55 + 0.25*(1 - x/W)
-        band = 0.9 + 0.1*np.sin(f*28 + x*0.002)
-        rock = (np.array([58, 72, 92])*(1-f) + np.array([20, 26, 36])*f)*side*band
+        side = 0.78 + 0.32*(1 - x/W)  # lit from the left
+        rock = (np.array([92, 108, 130])*(1-f)**1.4 + np.array([34, 42, 56])*(1-(1-f)**1.4))*side
+        # A snowy lip where the snow meets the rock.
+        lip = np.clip(1 - f*n/9, 0, 1)
+        rock = rock*(1-lip) + np.array([232, 238, 246])*lip
         outp[ytop:ybot, x, :3] = np.clip(rock, 0, 255).astype(np.uint8)
         outp[ytop:ybot, x, 3] = 255
         ymin[x] = ytop
@@ -207,7 +209,36 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     canvas.paste(Image.new("RGBA", im.size, (0, 0, 0, 255)), (0, 30), shadow)
     canvas.alpha_composite(im, (0, 0))
     canvas.save(out)
+    return canvas
+
+def compose(island, out):
+    """The full sticker: stats on top, the mountain, NIVO underneath. Clear background."""
+    from PIL import ImageDraw, ImageFont
+    W, H = 1080, 1600
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bold = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 104)
+    reg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 42)
+    brand = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 112)
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0)); sd = ImageDraw.Draw(shadow)
+    d = ImageDraw.Draw(img)
+    y = 70
+    for label, value in [("Distance", "42.6 km"), ("Vertical", "5,120 m"), ("Time", "5h 42m")]:
+        for dd, col in ((sd, (0, 0, 0, 150)), (d, None)):
+            dd.text((W/2, y), label, font=reg, anchor="mt", fill=col or (255, 255, 255, 220))
+            dd.text((W/2, y + 54), value, font=bold, anchor="mt", fill=col or (255, 255, 255, 255))
+        y += 200
+    isl = island.copy(); isl.thumbnail((980, 760))
+    ix = (W - isl.width)//2; iy = y + 20
+    for dd, col in ((sd, (0, 0, 0, 150)), (d, None)):
+        tw = d.textlength("N I V O", font=brand)
+        dd.text((W/2, H - 70), "N I V O", font=brand, anchor="mb", fill=col or (160, 200, 254, 255))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(10))
+    out_img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out_img.alpha_composite(shadow, (0, 4)); out_img.alpha_composite(img)
+    out_img.alpha_composite(isl, (ix, iy))
+    out_img.save(out)
     print("saved", out, img.shape)
 
 if __name__ == "__main__":
-    sticker(*fake_day(), "sticker.png")
+    isl = sticker(*fake_day(), "island.png")
+    compose(isl, "sticker.png")
