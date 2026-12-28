@@ -175,14 +175,13 @@ private fun DayCard(d: DaySummary, activity: String, u: Units, onClick: () -> Un
 }
 
 @Composable
-fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit, onDeleted: () -> Unit, onReplay: () -> Unit = {}) {
+fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit, onDeleted: () -> Unit, onReplay: () -> Unit = {}, onShare: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val u = remember { units(ctx) }
     var deleting by remember { mutableStateOf(false) }
     val activity = remember(id) { Days.activity(ctx, id) }
     var records by remember(id) { mutableStateOf<List<Records.Record>>(emptyList()) }
-    var sharing by remember { mutableStateOf(false) }
     LaunchedEffect(id) { records = withContext(Dispatchers.IO) { Records.forDay(Days.list(ctx, Prefs.activeId(ctx)), id, u) } }
 
     LazyColumn(
@@ -222,21 +221,7 @@ fun DayContent(id: Long, data: Pair<List<List<Pt>>, Stats>?, onBack: () -> Unit,
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BigButton("Replay", Modifier.weight(1f), color = N.Card, icon = Icons.Outlined.PlayCircle) { onReplay() }
-                BigButton(if (sharing) "Making…" else "Share", Modifier.weight(1f), icon = Icons.Outlined.Share) {
-                    if (sharing) return@BigButton
-                    sharing = true
-                    scope.launch {
-                        runCatching {
-                            val f = withContext(Dispatchers.IO) { ShareCard.make(ctx, id, chunks, s, records) }
-                            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
-                            ctx.startActivity(Intent.createChooser(
-                                Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share your day"
-                            ))
-                        }
-                        sharing = false
-                    }
-                }
+                BigButton("Share", Modifier.weight(1f), icon = Icons.Outlined.Share) { onShare() }
             }
         }
         if (records.isNotEmpty()) item {
