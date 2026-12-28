@@ -16,7 +16,7 @@ import kotlin.math.*
 object MountainArt {
     private const val Z = 14
 
-    fun cached(c: Context, id: Long) = File(c.filesDir, "stickers/$id-mountain-v3.png")
+    fun cached(c: Context, id: Long) = File(c.filesDir, "stickers/$id-mountain-v4.png")
 
     fun island(c: Context, id: Long, chunks: List<List<Pt>>, stats: Stats): Bitmap {
         val f = cached(c, id)
@@ -64,6 +64,23 @@ object MountainArt {
                 }
             }
         }
+        // Forest from the satellite photo (the same free imagery as the Satellite map): dark, green pixels.
+        val woods = FloatArray(n0 * n0)
+        runCatching {
+            for (ty in floor(y0 / 256).toInt()..floor((y0 + n0) / 256).toInt()) for (tx in floor(x0 / 256).toInt()..floor((x0 + n0) / 256).toInt()) {
+                val b = Net.bytes("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/$Z/$ty/$tx.jpg")
+                val bm = BitmapFactory.decodeByteArray(b, 0, b.size) ?: continue
+                bm.getPixels(px, 0, 256, 0, 0, 256, 256); bm.recycle()
+                for (yy in 0 until 256) {
+                    val gy = (ty * 256 + yy - y0).toInt(); if (gy !in 0 until n0) continue
+                    for (xx in 0 until 256) {
+                        val gx = (tx * 256 + xx - x0).toInt(); if (gx !in 0 until n0) continue
+                        val v = px[yy * 256 + xx]; val r = Color.red(v); val g = Color.green(v); val bl = Color.blue(v)
+                        woods[gy * n0 + gx] = if (g - (r + bl) / 2f > 4 && (r + g + bl) / 3f < 105) 1f else 0f
+                    }
+                }
+            }
+        }
         fun hat(p: DoubleArray) = hz[((my(p[0]) - y0).toInt().coerceIn(0, n0 - 1)) * n0 + (mx(p[1]) - x0).toInt().coerceIn(0, n0 - 1)]
 
         // Face the viewer toward the side the runs go down.
@@ -85,6 +102,10 @@ object MountainArt {
             val ii = i.coerceIn(0, L); val jj = j.coerceIn(0, L)
             return when (k) { 0 -> hz[ii * n0 + jj]; 1 -> hz[jj * n0 + (L - ii)]; 2 -> hz[(L - ii) * n0 + (L - jj)]; else -> hz[(L - jj) * n0 + ii] }
         }
+        fun woodsAt(i: Int, j: Int): Float {
+            val ii = i.coerceIn(0, L); val jj = j.coerceIn(0, L)
+            return when (k) { 0 -> woods[ii * n0 + jj]; 1 -> woods[jj * n0 + (L - ii)]; 2 -> woods[(L - ii) * n0 + (L - jj)]; else -> woods[(L - jj) * n0 + ii] }
+        }
         val N = W
         val sc = W.toDouble() / n0
         fun tex(lat: Double, lon: Double): FloatArray { val r = rot(mx(lon) - x0, my(lat) - y0); return floatArrayOf((r[0] * sc).toFloat(), (r[1] * sc).toFloat()) }
@@ -95,6 +116,11 @@ object MountainArt {
             for (x in 0 until W) { val fx = x / sc; val ix = fx.toInt(); val ax = (fx - ix).toFloat()
                 h[y * W + x] = (src(iy, ix) * (1 - ax) + src(iy, ix + 1) * ax) * (1 - ay) + (src(iy + 1, ix) * (1 - ax) + src(iy + 1, ix + 1) * ax) * ay } }
         h = blur(h, W, N, 2)
+        var forest = FloatArray(W * N)
+        for (y in 0 until N) { val fy = y / sc; val iy = fy.toInt(); val ay = (fy - iy).toFloat()
+            for (x in 0 until W) { val fx = x / sc; val ix = fx.toInt(); val ax = (fx - ix).toFloat()
+                forest[y * W + x] = (woodsAt(iy, ix) * (1 - ax) + woodsAt(iy, ix + 1) * ax) * (1 - ay) + (woodsAt(iy + 1, ix) * (1 - ax) + woodsAt(iy + 1, ix + 1) * ax) * ay } }
+        forest = blur(forest, W, N, 2)
         val pxm = (156543.03 * cos(Math.toRadians(clat)) / (1 shl Z) / sc).toFloat()
 
         // Light from the upper left; cool blue in the shadows.
@@ -126,7 +152,7 @@ object MountainArt {
                 for (j in 0 until g.length()) { val q = g.getJSONObject(j); val t = tex(q.getDouble("lat"), q.getDouble("lon")); if (j == 0) path.moveTo(t[0], t[1]) else path.lineTo(t[0], t[1]) }
                 val piste = tags.has("piste:type")
                 if (piste && (tags.optString("area") == "yes")) { path.close(); mc.drawPath(path, fill) }
-                line.strokeWidth = (if (piste) 48 else 16) / pxm
+                line.strokeWidth = (if (piste) 36 else 16) / pxm
                 mc.drawPath(path, line)
             }
             val mp = IntArray(W * N); m.getPixels(mp, 0, W, 0, 0, W, N); m.recycle()
@@ -160,7 +186,7 @@ object MountainArt {
         hmax -= hmin
 
         // Tilt and lift by height; rock sides first, then the snow from front to back.
-        val K = 0.5f; val s = 3.0f / pxm; val depthPx = (70 * W / 1400f).toInt(); val off = hmax * s + 40
+        val K = 0.5f; val s = 1.8f / pxm; val depthPx = (70 * W / 1400f).toInt(); val off = hmax * s + 40
         val H = (N * K + off + depthPx + 40).toInt()
         val out = IntArray(W * H)
         val depth = FloatArray(W * H) { -1e9f }
@@ -213,7 +239,7 @@ object MountainArt {
             val ix = fx.toInt().coerceAtMost(gw - 2); val iy = fy.toInt().coerceAtMost(gh - 2); val ax = fx - ix; val ay = fy - iy
             return (grid[iy * gw + ix] * (1 - ax) + grid[iy * gw + ix + 1] * ax) * (1 - ay) + (grid[(iy + 1) * gw + ix] * (1 - ax) + grid[(iy + 1) * gw + ix + 1] * ax) * ay
         }
-        val reach = (th * 2.0f / K).toInt()
+        val reach = (th * 0.8f / K).toInt()
         val blocked = BooleanArray(W * N)
         for (x in 0 until W) { var last = -100000; for (y in 0 until N) { if (cleared[y * W + x]) last = y; if (y - last < reach) blocked[y * W + x] = true } }
         val greens = arrayOf(intArrayOf(30, 74, 64), intArrayOf(38, 88, 72), intArrayOf(24, 62, 58), intArrayOf(46, 96, 76))
@@ -227,7 +253,7 @@ object MountainArt {
                 val ty = (gy + (rnd.nextFloat() - .5f) * sp).toInt().coerceIn(0, N - 1)
                 gx += sp
                 val i = ty * W + tx
-                if (rnd.nextFloat() >= (noise(tx, ty) * 1.5f - 0.15f).coerceIn(0f, 0.95f)) continue
+                if (rnd.nextFloat() >= (forest[ty * W + tx] * 1.05f).coerceIn(0f, 0.92f)) continue
                 if (blocked[i] || h[i] > hmax * 0.92f || hypot(tx - W / 2f, ty - N / 2f) > R - 8) continue
                 val p = proj(floatArrayOf(tx.toFloat(), ty.toFloat()))
                 if (hidden(p, ty.toFloat())) continue
@@ -260,6 +286,22 @@ object MountainArt {
         }
         stroke.color = Color.argb(166, 255, 255, 255); stroke.strokeWidth = 8.5f * unit; runs.forEach { cv.drawPath(it, stroke) }
         stroke.color = Color.argb(217, 26, 97, 204); stroke.strokeWidth = 4.5f * unit; runs.forEach { cv.drawPath(it, stroke) }
+
+        // North arrow on the rock, bottom left, so the picture can be matched to the map.
+        run {
+            val ax = W * 0.2f
+            var bottom = H - 1; while (bottom > 0 && Color.alpha(bmp.getPixel(ax.toInt(), bottom)) == 0) bottom--
+            val ay = bottom - depthPx * 0.55f
+            val ang = when (k) { 0 -> -PI / 2; 1 -> PI; 2 -> PI / 2; else -> 0.0 }
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 255, 255, 255) }
+            val r = 22f * W / 1400 * 1.2f
+            cv.drawCircle(ax, ay, r, p)
+            val dx = cos(ang).toFloat(); val dy = (sin(ang) * 0.6).toFloat(); val a = r * 0.68f; val w = r * 0.36f
+            p.color = Color.rgb(38, 113, 203)
+            cv.drawPath(Path().apply { moveTo(ax + dx * a, ay + dy * a); lineTo(ax - dy * w - dx * w, ay + dx * w - dy * w); lineTo(ax + dy * w - dx * w, ay - dx * w - dy * w); close() }, p)
+            p.color = Color.argb(242, 255, 255, 255); p.textSize = r * 0.82f; p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            cv.drawText("N", ax + r * 1.3f, ay + r * 0.3f, p)
+        }
 
         // Crop to the island and add a soft shadow beneath it.
         var top = 0; while (top < H - 1 && (0 until W step 4).none { Color.alpha(bmp.getPixel(it, top)) > 0 }) top++
