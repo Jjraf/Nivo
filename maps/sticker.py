@@ -204,10 +204,10 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     runs = [[proj(*tex(*q), lift=2) for q in s] for kind, s in segs if kind == "run"]
     for p in runs:
         c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
-        c.set_line_width(10); c.set_source_rgba(1, 1, 1, 0.55); c.stroke()
+        c.set_line_width(13); c.set_source_rgba(1, 1, 1, 0.5); c.stroke()
     for p in runs:
         c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
-        c.set_line_width(5); c.set_source_rgba(0.149, 0.443, 0.796, 0.62); c.stroke()
+        c.set_line_width(7.5); c.set_source_rgba(0.10, 0.38, 0.78, 0.7); c.stroke()
     fs.flush()
     img = np.frombuffer(bytes(buf), np.uint8).reshape(H, W, 4)[..., [2, 1, 0, 3]]
     ys = np.where(img[..., 3].max(axis=1) > 0)[0]

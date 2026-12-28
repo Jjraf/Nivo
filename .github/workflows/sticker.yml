@@ -9,4 +9,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y -q libcairo2 fonts-dejavu-core >/dev/null && pip install -q numpy pillow cairocffi
       - run: python3 maps/sticker.py
-      - run: python3 -c "from PIL import Image;im=Image.open('sticker.png');import numpy as np;w,h=im.size;y,x=np.mgrid[0:h,0:w];c=(((x//24)+(y//24))%2*30+60).astype('uint8');bg=Image.fromarray(np.dstack([c,c+4,c+10,np.full_like(c,255)]),'RGBA');bg.alpha_composite(im);bg.convert('RGB').resize((w//2,h//2)).save('/tmp/p.jpg',quality=85)"; echo ARTSTART; base64 -w 4000 /tmp/p.jpg; echo ARTEND
+      - run: python3 -c "from PIL import Image;im=Image.open('sticker.png');import numpy as np;w,h=im.size;y,x=np.mgrid[0:h,0:w];c=(((x//24)+(y//24))%2*30+60).astype('uint8');bg=Image.fromarray(np.dstack([c,c+4,c+10,np.full_like(c,255)]),'RGBA');bg.alpha_composite(im);bg.convert('RGB').save('/tmp/p.jpg',quality=85)"; echo ARTSTART; base64 -w 4000 /tmp/p.jpg; echo ARTEND
