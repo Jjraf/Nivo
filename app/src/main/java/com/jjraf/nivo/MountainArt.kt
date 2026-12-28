@@ -16,7 +16,7 @@ import kotlin.math.*
 object MountainArt {
     private const val Z = 14
 
-    fun cached(c: Context, id: Long) = File(c.filesDir, "stickers/$id-mountain-v4.png")
+    fun cached(c: Context, id: Long) = File(c.filesDir, "stickers/$id-mountain-v5.png")
 
     fun island(c: Context, id: Long, chunks: List<List<Pt>>, stats: Stats): Bitmap {
         val f = cached(c, id)
@@ -286,22 +286,6 @@ object MountainArt {
         }
         stroke.color = Color.argb(166, 255, 255, 255); stroke.strokeWidth = 8.5f * unit; runs.forEach { cv.drawPath(it, stroke) }
         stroke.color = Color.argb(217, 26, 97, 204); stroke.strokeWidth = 4.5f * unit; runs.forEach { cv.drawPath(it, stroke) }
-
-        // North arrow on the rock, bottom left, so the picture can be matched to the map.
-        run {
-            val ax = W * 0.2f
-            var bottom = H - 1; while (bottom > 0 && Color.alpha(bmp.getPixel(ax.toInt(), bottom)) == 0) bottom--
-            val ay = bottom - depthPx * 0.55f
-            val ang = when (k) { 0 -> -PI / 2; 1 -> PI; 2 -> PI / 2; else -> 0.0 }
-            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 255, 255, 255) }
-            val r = 22f * W / 1400 * 1.2f
-            cv.drawCircle(ax, ay, r, p)
-            val dx = cos(ang).toFloat(); val dy = (sin(ang) * 0.6).toFloat(); val a = r * 0.68f; val w = r * 0.36f
-            p.color = Color.rgb(38, 113, 203)
-            cv.drawPath(Path().apply { moveTo(ax + dx * a, ay + dy * a); lineTo(ax - dy * w - dx * w, ay + dx * w - dy * w); lineTo(ax + dy * w - dx * w, ay - dx * w - dy * w); close() }, p)
-            p.color = Color.argb(242, 255, 255, 255); p.textSize = r * 0.82f; p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            cv.drawText("N", ax + r * 1.3f, ay + r * 0.3f, p)
-        }
 
         // Crop to the island and add a soft shadow beneath it.
         var top = 0; while (top < H - 1 && (0 until W step 4).none { Color.alpha(bmp.getPixel(it, top)) > 0 }) top++
