@@ -57,7 +57,12 @@ object FlyoverVideo {
         // Darker blue and amber so the line stands out on the light Topo map.
         val hex = intArrayOf(Color.rgb(110, 122, 138), Color.rgb(38, 113, 203), Color.rgb(222, 140, 30))
         val stops = ArrayList<Pair<Double, Int>>(); var last = -1
-        for (i in pts.indices) if (kind[i] != last) { stops += (if (stops.isEmpty()) 0.0 else along[i] / path.total) to hex[kind[i]]; last = kind[i] }
+        for (i in pts.indices) if (kind[i] != last) {
+            val at = if (stops.isEmpty()) 0.0 else along[i] / path.total
+            // Colour changes must be in strictly rising order; a change at the same spot replaces the one before.
+            if (stops.isNotEmpty() && at <= stops.last().first) stops[stops.lastIndex] = stops.last().first to hex[kind[i]] else stops += at to hex[kind[i]]
+            last = kind[i]
+        }
 
         val file = File(c.cacheDir, "export/nivo-$id.mp4").apply { parentFile?.mkdirs(); delete() }
         val frames = FPS * SECONDS

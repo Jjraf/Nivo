@@ -189,8 +189,16 @@ fun ShareStatsScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: ()
         Segmented(StatSticker.Background.entries.map { it.label }, bg.ordinal) { bg = StatSticker.Background.entries[it] }
         note?.let { Text(it, Modifier.padding(top = 10.dp), color = N.GreenText, fontSize = 15.sp) }
         Spacer(Modifier.height(16.dp))
+        BigButton("Share", Modifier.fillMaxWidth(), icon = Icons.Outlined.Share) {
+                if (bmp == null) return@BigButton
+                ctx.startActivity(Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    "Share your day"
+                ))
+            }
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 16.dp)) {
-            BigButton("Share", Modifier.weight(1.4f), icon = Icons.Outlined.Share) {
+            if (false) BigButton("Share", Modifier.weight(1.4f), icon = Icons.Outlined.Share) {
                 if (bmp == null) return@BigButton
                 ctx.startActivity(Intent.createChooser(
                     Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),

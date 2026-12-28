@@ -96,7 +96,10 @@ fun ReplayScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: () -> 
         var last = -1
         for (i in path.pts.indices) if (kind[i] != last) { out += path.along[i] / path.total to hex[kind[i]]; last = kind[i] }
         if (out.isNotEmpty()) out[0] = 0.0 to out[0].second
-        out.distinctBy { it.first }
+        // Strictly rising, keeping the latest colour where two changes land on the same spot.
+        val clean = ArrayList<Pair<Double, String>>()
+        for (o in out) if (clean.isNotEmpty() && o.first <= clean.last().first) clean[clean.lastIndex] = clean.last().first to o.second else clean += o
+        clean
     }
 
     val speeds = listOf(1, 3, 10, 30, 60, 120, 300, 600, 1200)
