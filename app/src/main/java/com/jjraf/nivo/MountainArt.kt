@@ -253,13 +253,13 @@ object MountainArt {
         // Each run is its own see-through strand; laps of the same trail sit side by side.
         val runSegs = segs.filter { it.run }
         val lanes = Laps.lanes(runSegs.map { it.pts })
-        val px = W / 1400f * 1.2f
+        val unit = W / 1400f * 1.2f
         val runs = runSegs.mapIndexed { i, sg ->
-            val screen = Laps.shift(sg.pts.map { q -> proj(tex(q[0], q[1]), 2f) }, lanes[i] * 6.5f * px)
+            val screen = Laps.shift(sg.pts.map { q -> proj(tex(q[0], q[1]), 2f) }, lanes[i] * 6.5f * unit)
             Path().apply { screen.forEachIndexed { j, p -> if (j == 0) moveTo(p[0], p[1]) else lineTo(p[0], p[1]) } }
         }
-        stroke.color = Color.argb(166, 255, 255, 255); stroke.strokeWidth = 8.5f * px; runs.forEach { cv.drawPath(it, stroke) }
-        stroke.color = Color.argb(217, 26, 97, 204); stroke.strokeWidth = 4.5f * px; runs.forEach { cv.drawPath(it, stroke) }
+        stroke.color = Color.argb(166, 255, 255, 255); stroke.strokeWidth = 8.5f * unit; runs.forEach { cv.drawPath(it, stroke) }
+        stroke.color = Color.argb(217, 26, 97, 204); stroke.strokeWidth = 4.5f * unit; runs.forEach { cv.drawPath(it, stroke) }
 
         // Crop to the island and add a soft shadow beneath it.
         var top = 0; while (top < H - 1 && (0 until W step 4).none { Color.alpha(bmp.getPixel(it, top)) > 0 }) top++
