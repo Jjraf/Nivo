@@ -16,15 +16,16 @@ def fake_day():
     a = render.overpass('[out:json];way["landuse"="winter_sports"]["name"~"Tremblant"](46,-75,46.5,-74.3);out bb;')
     b = max(a["elements"], key=lambda e: (e["bounds"]["maxlat"]-e["bounds"]["minlat"]))["bounds"]
     pistes, lifts, _, _ = render.fetch((b["minlat"], b["minlon"], b["maxlat"], b["maxlon"]))
+    lifts_all = lifts
     lifts = sorted(lifts, key=lambda e: -render.plen(e))[:4]
     runs = sorted([p for p in pistes if p["tags"].get("area") != "yes"], key=lambda e: -render.plen(e))[:7]
     segs = []
     for i in range(7):
         if i < len(lifts): segs.append(("lift", [(q["lat"], q["lon"]) for q in lifts[i % len(lifts)]["geometry"]]))
         segs.append(("run", [(q["lat"], q["lon"]) for q in runs[i]["geometry"]]))
-    return segs
+    return segs, pistes, lifts_all
 
-def sticker(segs, out, W=1400):
+def sticker(segs, pistes, lifts_all, out, W=1400):
     pts = [p for _, s in segs for p in s]
     la = [p[0] for p in pts]; lo = [p[1] for p in pts]
     clat, clon = (min(la)+max(la))/2, (min(lo)+max(lo))/2
@@ -85,14 +86,18 @@ def sticker(segs, out, W=1400):
     # Trees: cleared where the route goes.
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, N); c = cairo.Context(surf)
     c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND); c.set_source_rgba(1, 0, 0, 1)
-    for kind, s in segs:
-        p = [tex(*q) for q in s]; c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
-        c.set_line_width((40 if kind == "run" else 14)/pxm); c.stroke()
+    for e in pistes:
+        p = [tex(q["lat"], q["lon"]) for q in e["geometry"]]; c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
+        if e["tags"].get("area") == "yes" or e["geometry"][0] == e["geometry"][-1]: c.close_path(); c.fill_preserve()
+        c.set_line_width(48/pxm); c.stroke()
+    for e in lifts_all:
+        p = [tex(q["lat"], q["lon"]) for q in e["geometry"]]; c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
+        c.set_line_width(16/pxm); c.stroke()
     surf.flush()
     cleared = np.frombuffer(surf.get_data(), np.uint8).reshape(N, W, 4)[..., 2] > 100
     hr = h - h[inside].min()
-    K = 0.46; s_ = 2.0/pxm
-    depth_px = 95 + 0*hr.max()
+    K = 0.5; s_ = 3.0/pxm
+    depth_px = 70
     off = hr.max()*s_ + 40
     H = int(N*K + off + depth_px + 40)
     outp = np.zeros((H, W, 4), np.uint8)
@@ -146,13 +151,16 @@ def sticker(segs, out, W=1400):
     # cairo wants premultiplied; our alpha is 0 or 255, fine.
     fs = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_ARGB32, W, H, W*4); c = cairo.Context(fs)
     # Trees.
-    rng = np.random.default_rng(7); sp = max(5, int(14/pxm))
+    rng = np.random.default_rng(7); sp = max(6, int(20/pxm))
     gyy, gxx = np.mgrid[2:N-2:sp, 2:W-2:sp]
     gxx = (gxx + rng.uniform(-sp/2, sp/2, gxx.shape)).astype(int).clip(0, W-1)
     gyy = (gyy + rng.uniform(-sp/2, sp/2, gyy.shape)).astype(int).clip(0, N-1)
-    ok = inside[gyy, gxx] & ~cleared[gyy, gxx] & (hr[gyy, gxx] < hr.max()*0.93) & (dist[gyy, gxx] < R-6)
-    greens = np.array([[34, 84, 70], [42, 96, 76], [28, 72, 64], [50, 104, 80]], np.float32)
-    th = max(7, 10/pxm)
+    # Clumps: a smooth noise field decides where forest is thick and where it opens into glades.
+    noise = np.asarray(Image.fromarray((rng.random((max(2, N//60), max(2, W//60)))*255).astype(np.uint8)).resize((W, N), Image.BICUBIC)).astype(np.float32)/255
+    keep = rng.random(gxx.shape) < np.clip(noise[gyy, gxx]*1.5 - 0.15, 0, 0.95)
+    ok = keep & inside[gyy, gxx] & ~cleared[gyy, gxx] & (hr[gyy, gxx] < hr.max()*0.92) & (dist[gyy, gxx] < R-8)
+    greens = np.array([[30, 74, 64], [38, 88, 72], [24, 62, 58], [46, 96, 76]], np.float32)
+    th = max(9, 13/pxm)
     for ty, tx in sorted(zip(gyy[ok], gxx[ok])):
         X, Y = proj(tx, ty)
         if hidden(X, Y, ty): continue
@@ -161,7 +169,10 @@ def sticker(segs, out, W=1400):
         c.move_to(X, Y-sz*2.0); c.line_to(X+sz*0.55, Y); c.line_to(X-sz*0.55, Y); c.close_path()
         c.set_source_rgb(*(np.clip(bc, 0, 255)/255)); c.fill()
         c.move_to(X, Y-sz*2.0); c.line_to(X-sz*0.55, Y); c.line_to(X-sz*0.12, Y); c.close_path()
-        c.set_source_rgba(1, 1, 1, 0.22*shade); c.fill()
+        c.set_source_rgba(1, 1, 1, 0.20*shade); c.fill()
+        # Snow on the branches.
+        c.move_to(X, Y-sz*2.0); c.line_to(X+sz*0.2, Y-sz*1.35); c.line_to(X-sz*0.2, Y-sz*1.35); c.close_path()
+        c.set_source_rgba(1, 1, 1, 0.75); c.fill()
     # Route: lifts as fine amber dashes, runs as Nivo blue with a white halo.
     c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND)
     for kind, s in segs:
@@ -187,4 +198,4 @@ def sticker(segs, out, W=1400):
     print("saved", out, img.shape)
 
 if __name__ == "__main__":
-    sticker(fake_day(), "sticker.png")
+    sticker(*fake_day(), "sticker.png")
