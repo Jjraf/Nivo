@@ -44,7 +44,7 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     # Disc radius in metres: covers the route with a margin.
     xs = [merc(*p, z) for p in pts]
     cx, cy = merc(clat, clon, z)
-    rpx = max(math.hypot(x-cx, y-cy) for x, y in xs) * 1.28 + 30
+    rpx = max(math.hypot(x-cx, y-cy) for x, y in xs) * 1.09 + 14
     x0, y0, x1, y1 = cx-rpx, cy-rpx, cx+rpx, cy+rpx
     tx0, ty0, tx1, ty1 = int(x0//256), int(y0//256), int(x1//256), int(y1//256)
     big = np.zeros(((ty1-ty0+1)*256, (tx1-tx0+1)*256), np.float32)
