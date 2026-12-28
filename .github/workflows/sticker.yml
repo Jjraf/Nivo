@@ -1,0 +1,12 @@
+name: Sticker prototype
+on:
+  push:
+    branches: [sticker]
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q libcairo2 >/dev/null && pip install -q numpy pillow cairocffi
+      - run: python3 maps/sticker.py
+      - run: python3 -c "from PIL import Image;im=Image.open('sticker.png');bg=Image.new('RGBA',im.size,(40,44,52,255));bg.alpha_composite(im);bg.convert('RGB').resize((im.size[0]//2,im.size[1]//2)).save('/tmp/p.jpg',quality=85)"; echo ARTSTART; base64 -w 4000 /tmp/p.jpg; echo ARTEND

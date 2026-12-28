@@ -1,0 +1,188 @@
+"""Prototype of the 3D mountain share sticker: a floating cut-out of the real terrain with the route on it."""
+import math, sys, io, json
+import numpy as np
+from PIL import Image, ImageFilter
+import cairocffi as cairo
+sys.path.insert(0, __import__('os').path.dirname(__file__))
+import render
+
+def merc(lat, lon, z):
+    ws = 256 * 2 ** z
+    x = (lon + 180) / 360 * ws; s = math.sin(math.radians(lat))
+    return x, (0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)) * ws
+
+def fake_day():
+    """A pretend day at Tremblant: a few lifts up and the longest trails down."""
+    a = render.overpass('[out:json];way["landuse"="winter_sports"]["name"~"Tremblant"](46,-75,46.5,-74.3);out bb;')
+    b = max(a["elements"], key=lambda e: (e["bounds"]["maxlat"]-e["bounds"]["minlat"]))["bounds"]
+    pistes, lifts, _, _ = render.fetch((b["minlat"], b["minlon"], b["maxlat"], b["maxlon"]))
+    lifts = sorted(lifts, key=lambda e: -render.plen(e))[:4]
+    runs = sorted([p for p in pistes if p["tags"].get("area") != "yes"], key=lambda e: -render.plen(e))[:7]
+    segs = []
+    for i in range(7):
+        if i < len(lifts): segs.append(("lift", [(q["lat"], q["lon"]) for q in lifts[i % len(lifts)]["geometry"]]))
+        segs.append(("run", [(q["lat"], q["lon"]) for q in runs[i]["geometry"]]))
+    return segs
+
+def sticker(segs, out, W=1400):
+    pts = [p for _, s in segs for p in s]
+    la = [p[0] for p in pts]; lo = [p[1] for p in pts]
+    clat, clon = (min(la)+max(la))/2, (min(lo)+max(lo))/2
+    z = 14
+    # Disc radius in metres: covers the route with a margin.
+    xs = [merc(*p, z) for p in pts]
+    cx, cy = merc(clat, clon, z)
+    rpx = max(math.hypot(x-cx, y-cy) for x, y in xs) * 1.28 + 30
+    x0, y0, x1, y1 = cx-rpx, cy-rpx, cx+rpx, cy+rpx
+    tx0, ty0, tx1, ty1 = int(x0//256), int(y0//256), int(x1//256), int(y1//256)
+    big = np.zeros(((ty1-ty0+1)*256, (tx1-tx0+1)*256), np.float32)
+    for ty in range(ty0, ty1+1):
+        for tx in range(tx0, tx1+1):
+            im = np.asarray(Image.open(io.BytesIO(render.get(f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{tx}/{ty}.png"))).convert("RGB")).astype(np.float32)
+            big[(ty-ty0)*256:(ty-ty0+1)*256, (tx-tx0)*256:(tx-tx0+1)*256] = im[...,0]*256+im[...,1]+im[...,2]/256-32768
+    hz = big[int(y0-ty0*256):int(y1-ty0*256), int(x0-tx0*256):int(x1-tx0*256)]
+    n0 = hz.shape[0]
+    # Viewer stands on the side the runs face.
+    def hat(lat, lon):
+        x, y = merc(lat, lon, z); return hz[min(max(int(y-y0),0),n0-1), min(max(int(x-x0),0),hz.shape[1]-1)]
+    face = [0.0]*4
+    for kind, s in segs:
+        if kind != "run": continue
+        a, b = s[0], s[-1]
+        if hat(*a) < hat(*b): a, b = b, a
+        (ax, ay), (bx, by) = merc(*a, z), merc(*b, z)
+        ang = math.degrees(math.atan2(bx-ax, by-ay))
+        k = 0 if -45 <= ang < 45 else 3 if 45 <= ang < 135 else 1 if -135 <= ang < -45 else 2
+        face[k] += math.hypot(bx-ax, by-ay)
+    k = int(np.argmax(face))
+    hz = np.rot90(hz, k)
+    N = W
+    SC = W / hz.shape[1]
+    h = np.asarray(Image.fromarray(np.ascontiguousarray(hz), "F").resize((W, N), Image.BICUBIC)).astype(np.float32)
+    h = np.asarray(Image.fromarray(h, "F").filter(ImageFilter.GaussianBlur(1.2))).astype(np.float32)
+    w0 = big.shape  # unused
+    def tex(lat, lon):
+        x, y = merc(lat, lon, z); bx, by = x-x0, y-y0; L = 2*rpx-1
+        rx, ry = [(bx, by), (by, L-bx), (L-bx, L-by), (L-by, bx)][k]
+        return rx*SC, ry*SC
+    pxm = 156543.03*math.cos(math.radians(clat))/2**z/SC
+    gy, gx = np.gradient(h, pxm)
+    slope = np.arctan(np.hypot(gx, gy)); asp = np.arctan2(-gx, gy)
+    az, alt = math.radians(305), math.radians(36)
+    sh = np.clip(np.sin(alt)*np.cos(slope)+np.cos(alt)*np.sin(slope)*np.cos(az-asp), 0, 1)
+    # Snow: warm-white light, cool blue shadow, a touch of ambient occlusion from slope.
+    lit = np.array([255, 253, 250], np.float32); shd = np.array([128, 154, 198], np.float32)
+    t = (sh**0.85)[..., None]
+    col = shd + (lit - shd)*t
+    col *= (1 - 0.10*np.clip(slope/0.9, 0, 1))[..., None]
+    # The disc.
+    yy, xx = np.mgrid[0:N, 0:W]
+    R = W/2 - 4
+    dist = np.hypot(xx - W/2, yy - N/2)
+    inside = dist < R
+    # Trees: cleared where the route goes.
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, N); c = cairo.Context(surf)
+    c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND); c.set_source_rgba(1, 0, 0, 1)
+    for kind, s in segs:
+        p = [tex(*q) for q in s]; c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
+        c.set_line_width((40 if kind == "run" else 14)/pxm); c.stroke()
+    surf.flush()
+    cleared = np.frombuffer(surf.get_data(), np.uint8).reshape(N, W, 4)[..., 2] > 100
+    hr = h - h[inside].min()
+    K = 0.46; s_ = 2.0/pxm
+    depth_px = 95 + 0*hr.max()
+    off = hr.max()*s_ + 40
+    H = int(N*K + off + depth_px + 40)
+    outp = np.zeros((H, W, 4), np.uint8)
+    depth = np.full((H, W), -1e9, np.float32)
+    ymin = np.full(W, H, np.int32)
+    base = (-hr[inside].min() + 0) # 0
+    cols_all = np.arange(W)
+    # Rock sides first: for each column, from the front edge of the disc down.
+    front = np.full(W, -1, np.int32)
+    for x in range(W):
+        dx = x - W/2
+        if abs(dx) >= R: continue
+        front[x] = int(N/2 + math.sqrt(R*R - dx*dx)) - 1
+    for x in range(W):
+        r = front[x]
+        if r < 0: continue
+        ytop = int(r*K - hr[r, x]*s_ + off)
+        ybot = int(r*K - (0 - 0)*s_ + off + depth_px)
+        ybot = max(ybot, ytop + 30)
+        n = ybot - ytop
+        f = np.linspace(0, 1, n)[:, None]
+        # Strata: dark slate with faint bands, lit a little on the left.
+        side = 0.55 + 0.25*(1 - x/W)
+        band = 0.9 + 0.1*np.sin(f*28 + x*0.002)
+        rock = (np.array([58, 72, 92])*(1-f) + np.array([20, 26, 36])*f)*side*band
+        outp[ytop:ybot, x, :3] = np.clip(rock, 0, 255).astype(np.uint8)
+        outp[ytop:ybot, x, 3] = 255
+        ymin[x] = ytop
+    # Snow lip along the top of the rock.
+    texc = np.clip(col, 0, 255).astype(np.uint8)
+    for r in range(N-1, -1, -1):
+        nr = min(r+1, N-1)
+        for f in (0.75, 0.5, 0.25, 0.0):
+            hrow = hr[r]*(1-f) + hr[nr]*f
+            y = np.clip(((r+f)*K - hrow*s_ + off).astype(int), 0, H-1)
+            m = (y < ymin) & inside[r]
+            if not m.any(): continue
+            cc = cols_all[m]; yy_ = y[m]; gap = ymin[m] - yy_
+            cr = texc[r, cc]
+            for j in range(int(min(gap.max(), 60))):
+                sel = gap > j
+                outp[yy_[sel]+j, cc[sel], :3] = cr[sel]; outp[yy_[sel]+j, cc[sel], 3] = 255
+                depth[yy_[sel]+j, cc[sel]] = r
+            ymin[m] = yy_
+    def proj(tx, ty, lift=0):
+        tx = min(max(tx, 0), W-1); ty = min(max(ty, 0), N-1)
+        return tx, ty*K - hr[int(ty), int(tx)]*s_ + off - lift
+    def hidden(x, y, ty):
+        yi = min(max(int(y), 0), H-1); return depth[yi, min(max(int(x), 0), W-1)] - ty > 6
+    buf = bytearray(np.ascontiguousarray(outp[..., [2, 1, 0, 3]]).tobytes())
+    # cairo wants premultiplied; our alpha is 0 or 255, fine.
+    fs = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_ARGB32, W, H, W*4); c = cairo.Context(fs)
+    # Trees.
+    rng = np.random.default_rng(7); sp = max(5, int(14/pxm))
+    gyy, gxx = np.mgrid[2:N-2:sp, 2:W-2:sp]
+    gxx = (gxx + rng.uniform(-sp/2, sp/2, gxx.shape)).astype(int).clip(0, W-1)
+    gyy = (gyy + rng.uniform(-sp/2, sp/2, gyy.shape)).astype(int).clip(0, N-1)
+    ok = inside[gyy, gxx] & ~cleared[gyy, gxx] & (hr[gyy, gxx] < hr.max()*0.93) & (dist[gyy, gxx] < R-6)
+    greens = np.array([[34, 84, 70], [42, 96, 76], [28, 72, 64], [50, 104, 80]], np.float32)
+    th = max(7, 10/pxm)
+    for ty, tx in sorted(zip(gyy[ok], gxx[ok])):
+        X, Y = proj(tx, ty)
+        if hidden(X, Y, ty): continue
+        shade = sh[ty, tx]; sz = th*rng.uniform(0.7, 1.25)
+        bc = greens[rng.integers(4)]*(0.62+0.5*shade)
+        c.move_to(X, Y-sz*2.0); c.line_to(X+sz*0.55, Y); c.line_to(X-sz*0.55, Y); c.close_path()
+        c.set_source_rgb(*(np.clip(bc, 0, 255)/255)); c.fill()
+        c.move_to(X, Y-sz*2.0); c.line_to(X-sz*0.55, Y); c.line_to(X-sz*0.12, Y); c.close_path()
+        c.set_source_rgba(1, 1, 1, 0.22*shade); c.fill()
+    # Route: lifts as fine amber dashes, runs as Nivo blue with a white halo.
+    c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND)
+    for kind, s in segs:
+        if kind != "lift": continue
+        p = [proj(*tex(*q), lift=12) for q in s]
+        c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
+        c.set_dash([10, 8]); c.set_line_width(4.5); c.set_source_rgba(0.85, 0.55, 0.12, 0.95); c.stroke()
+    c.set_dash([])
+    for pass_ in range(2):
+        for kind, s in segs:
+            if kind != "run": continue
+            p = [proj(*tex(*q), lift=2) for q in s]
+            c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
+            if pass_ == 0: c.set_line_width(15); c.set_source_rgba(1, 1, 1, 0.95)
+            else: c.set_line_width(8); c.set_source_rgb(0.149, 0.443, 0.796)
+            c.stroke()
+    fs.flush()
+    img = np.frombuffer(bytes(buf), np.uint8).reshape(H, W, 4)[..., [2, 1, 0, 3]]
+    ys = np.where(img[..., 3].max(axis=1) > 0)[0]
+    img = img[max(0, ys.min()-20): ys.max()+20]
+    # Soft shadow under the island.
+    Image.fromarray(np.ascontiguousarray(img), "RGBA").save(out)
+    print("saved", out, img.shape)
+
+if __name__ == "__main__":
+    sticker(fake_day(), "sticker.png")
