@@ -66,7 +66,7 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     chk.resize((chk.width*2, chk.height*2)).save("satellite.png")
     # Forest: dark, green pixels in the photo.
     sf = sat.astype(np.float32)
-    forest0 = ((sf[..., 1] - (sf[..., 0] + sf[..., 2])/2 > 4) & (sf.mean(axis=2) < 90)).astype(np.float32)
+    forest0 = ((sf[..., 1] - (sf[..., 0] + sf[..., 2])/2 > 4) & (sf.mean(axis=2) < 105)).astype(np.float32)
     n0 = hz.shape[0]
     # Viewer stands on the side the runs face.
     def hat(lat, lon):
@@ -190,7 +190,7 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     forest = np.asarray(Image.fromarray((np.ascontiguousarray(forest0)*255).astype(np.uint8)).resize((W, N), Image.BILINEAR).filter(ImageFilter.GaussianBlur(2))).astype(np.float32)/255
     keep = rng.random(gxx.shape) < np.clip(forest[gyy, gxx]*1.05, 0, 0.92)
     # A tree just below a trail would stand up over it; keep those out too.
-    reach = int(th * 2.0 / K)
+    reach = int(th * 0.8 / K)
     blocked = cleared.copy()
     for d in range(1, reach):
         blocked[d:] |= cleared[:-d]
