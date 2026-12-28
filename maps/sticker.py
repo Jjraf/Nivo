@@ -59,7 +59,9 @@ def sticker(segs, out, W=1400):
     N = W
     SC = W / hz.shape[1]
     h = np.asarray(Image.fromarray(np.ascontiguousarray(hz), "F").resize((W, N), Image.BICUBIC)).astype(np.float32)
-    h = np.asarray(Image.fromarray(h, "F").filter(ImageFilter.GaussianBlur(1.2))).astype(np.float32)
+    k1 = np.array([1, 4, 6, 4, 1], np.float32); k1 /= k1.sum()
+    h = np.apply_along_axis(lambda r: np.convolve(r, k1, mode="same"), 1, h)
+    h = np.apply_along_axis(lambda r: np.convolve(r, k1, mode="same"), 0, h).astype(np.float32)
     w0 = big.shape  # unused
     def tex(lat, lon):
         x, y = merc(lat, lon, z); bx, by = x-x0, y-y0; L = 2*rpx-1
