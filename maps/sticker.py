@@ -53,6 +53,20 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
             im = np.asarray(Image.open(io.BytesIO(render.get(f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{tx}/{ty}.png"))).convert("RGB")).astype(np.float32)
             big[(ty-ty0)*256:(ty-ty0+1)*256, (tx-tx0)*256:(tx-tx0+1)*256] = im[...,0]*256+im[...,1]+im[...,2]/256-32768
     hz = big[int(y0-ty0*256):int(y1-ty0*256), int(x0-tx0*256):int(x1-tx0*256)]
+    sat = np.zeros(((ty1-ty0+1)*256, (tx1-tx0+1)*256, 3), np.uint8)
+    for ty in range(ty0, ty1+1):
+        for tx in range(tx0, tx1+1):
+            im = np.asarray(Image.open(io.BytesIO(render.get(f"https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{ty}/{tx}.jpg"))).convert("RGB"))
+            sat[(ty-ty0)*256:(ty-ty0+1)*256, (tx-tx0)*256:(tx-tx0+1)*256] = im
+    sat = sat[int(y0-ty0*256):int(y1-ty0*256), int(x0-tx0*256):int(x1-tx0*256)]
+    # For checking: the photo, north up, with the route on it.
+    chk = Image.fromarray(sat).convert("RGB"); from PIL import ImageDraw; dd = ImageDraw.Draw(chk)
+    for kind, sg in segs:
+        dd.line([(merc(*q, z)[0]-x0, merc(*q, z)[1]-y0) for q in sg], fill=(60, 140, 255) if kind == "run" else (255, 170, 40), width=2)
+    chk.resize((chk.width*2, chk.height*2)).save("satellite.png")
+    # Forest: dark, green pixels in the photo.
+    sf = sat.astype(np.float32)
+    forest0 = ((sf[..., 1] - (sf[..., 0] + sf[..., 2])/2 > 4) & (sf.mean(axis=2) < 90)).astype(np.float32)
     n0 = hz.shape[0]
     # Viewer stands on the side the runs face.
     def hat(lat, lon):
@@ -68,6 +82,7 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
         face[k] += math.hypot(bx-ax, by-ay)
     k = int(np.argmax(face))
     hz = np.rot90(hz, k)
+    forest0 = np.rot90(forest0, k)
     N = W
     SC = W / hz.shape[1]
     h = np.asarray(Image.fromarray(np.ascontiguousarray(hz), "F").resize((W, N), Image.BICUBIC)).astype(np.float32)
@@ -109,7 +124,7 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     groomed = np.asarray(Image.fromarray((cleared*255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))).astype(np.float32)/255
     col = col*(1-0.5*groomed[..., None]) + np.minimum(col*1.08, 255)*0.5*groomed[..., None]
     hr = h - h[inside].min()
-    K = 0.5; s_ = 3.0/pxm
+    K = 0.5; s_ = 1.8/pxm
     depth_px = 70
     off = hr.max()*s_ + 40
     H = int(N*K + off + depth_px + 40)
@@ -171,8 +186,9 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     gxx = (gxx + rng.uniform(-sp/2, sp/2, gxx.shape)).astype(int).clip(0, W-1)
     gyy = (gyy + rng.uniform(-sp/2, sp/2, gyy.shape)).astype(int).clip(0, N-1)
     # Clumps: a smooth noise field decides where forest is thick and where it opens into glades.
-    noise = np.asarray(Image.fromarray((rng.random((max(2, N//60), max(2, W//60)))*255).astype(np.uint8)).resize((W, N), Image.BICUBIC)).astype(np.float32)/255
-    keep = rng.random(gxx.shape) < np.clip(noise[gyy, gxx]*1.5 - 0.15, 0, 0.95)
+    # Trees only where the satellite photo shows forest.
+    forest = np.asarray(Image.fromarray((np.ascontiguousarray(forest0)*255).astype(np.uint8)).resize((W, N), Image.BILINEAR).filter(ImageFilter.GaussianBlur(2))).astype(np.float32)/255
+    keep = rng.random(gxx.shape) < np.clip(forest[gyy, gxx]*1.15, 0, 0.97)
     # A tree just below a trail would stand up over it; keep those out too.
     reach = int(th * 2.0 / K)
     blocked = cleared.copy()
@@ -229,6 +245,15 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     for p in runs:
         c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
         c.set_line_width(4.5); c.set_source_rgba(0.10, 0.38, 0.80, 0.85); c.stroke()
+    # North arrow on the rock, bottom left.
+    ang = {0: -math.pi/2, 1: math.pi, 2: math.pi/2, 3: 0.0}[k]  # screen direction of north
+    nx = W*0.2; ny = max(y for y in range(H) if outp[y, int(W*0.2), 3] > 0) - depth_px*0.55
+    c.arc(nx, ny, 22, 0, 2*math.pi); c.set_source_rgba(1, 1, 1, 0.92); c.fill()
+    dx, dy = math.cos(ang), math.sin(ang)*0.6
+    c.move_to(nx + dx*15, ny + dy*15); c.line_to(nx - dy*8 - dx*8, ny + dx*8 - dy*8); c.line_to(nx + dy*8 - dx*8, ny - dx*8 - dy*8); c.close_path()
+    c.set_source_rgb(0.149, 0.443, 0.796); c.fill()
+    c.select_font_face("DejaVu Sans", 0, 1); c.set_font_size(18); c.set_source_rgba(1, 1, 1, 0.95)
+    c.move_to(nx + 28, ny + 7); c.show_text("N")
     fs.flush()
     img = np.frombuffer(bytes(buf), np.uint8).reshape(H, W, 4)[..., [2, 1, 0, 3]]
     ys = np.where(img[..., 3].max(axis=1) > 0)[0]
