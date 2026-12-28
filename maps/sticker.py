@@ -20,9 +20,20 @@ def fake_day():
     lifts = sorted(lifts, key=lambda e: -render.plen(e))[:4]
     runs = sorted([p for p in pistes if p["tags"].get("area") != "yes"], key=lambda e: -render.plen(e))[:7]
     segs = []
-    for i in range(7):
-        if i < len(lifts): segs.append(("lift", [(q["lat"], q["lon"]) for q in lifts[i % len(lifts)]["geometry"]]))
-        segs.append(("run", [(q["lat"], q["lon"]) for q in runs[i]["geometry"]]))
+    rnd = np.random.default_rng(3)
+    plan = [0, 0, 0, 1, 2, 2, 3, 0, 4]  # three laps of the first trail, two of the third...
+    for n, i in enumerate(plan):
+        segs.append(("lift", [(q["lat"], q["lon"]) for q in lifts[i % len(lifts)]["geometry"]]))
+        g = [(q["lat"], q["lon"]) for q in runs[i]["geometry"]]
+        # Dense points with a slow random drift, like real GPS on a different line down the same trail.
+        dense = []
+        for a, b in zip(g, g[1:]):
+            for t in np.linspace(0, 1, 8, endpoint=False): dense.append((a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t))
+        dense.append(g[-1])
+        drift = np.cumsum(rnd.normal(0, 1, (len(dense), 2)), axis=0)
+        drift -= np.linspace(drift[0], drift[-1], len(dense))
+        drift = drift / (np.abs(drift).max() + 1e-9) * 0.00022
+        segs.append(("run", [(p[0] + d[0], p[1] + d[1]*1.4) for p, d in zip(dense, drift)]))
     return segs, pistes, lifts_all
 
 def sticker(segs, pistes, lifts_all, out, W=1400):
@@ -189,14 +200,14 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
         c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
         c.set_dash([10, 8]); c.set_line_width(4.5); c.set_source_rgba(0.85, 0.55, 0.12, 0.95); c.stroke()
     c.set_dash([])
-    for pass_ in range(2):
-        for kind, s in segs:
-            if kind != "run": continue
-            p = [proj(*tex(*q), lift=2) for q in s]
-            c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
-            if pass_ == 0: c.set_line_width(15); c.set_source_rgba(1, 1, 1, 0.95)
-            else: c.set_line_width(8); c.set_source_rgb(0.149, 0.443, 0.796)
-            c.stroke()
+    # Each run is its own see-through strand: repeated trails show as several lines, deeper where they overlap.
+    runs = [[proj(*tex(*q), lift=2) for q in s] for kind, s in segs if kind == "run"]
+    for p in runs:
+        c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
+        c.set_line_width(10); c.set_source_rgba(1, 1, 1, 0.55); c.stroke()
+    for p in runs:
+        c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
+        c.set_line_width(5); c.set_source_rgba(0.149, 0.443, 0.796, 0.62); c.stroke()
     fs.flush()
     img = np.frombuffer(bytes(buf), np.uint8).reshape(H, W, 4)[..., [2, 1, 0, 3]]
     ys = np.where(img[..., 3].max(axis=1) > 0)[0]
