@@ -183,7 +183,7 @@ fun NivoMap(
 }
 
 /** Mapbox's dark style is nearly black. This lights it fully and gives it Nivo's own slate colours. */
-private fun paintDark(s: Style) {
+internal fun paintDark(s: Style) {
     Value.fromJson(
         """[{"id":"ambient","type":"ambient","properties":{"color":"#ffffff","intensity":1}},""" +
             """{"id":"sun","type":"directional","properties":{"color":"#ffffff","intensity":0}}]"""
@@ -223,7 +223,7 @@ private fun addPhotos(s: Style) {
     if (firstRoad != null) s.addLayerBelow(photos, firstRoad) else s.addLayer(photos)
 }
 
-private fun addNivoLayers(s: Style) {
+internal fun addNivoLayers(s: Style) {
     s.addSource(rasterDemSource("dem") { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
     s.addSource(geoJsonSource("ski") { data(EMPTY) })
     s.addSource(geoJsonSource("route") { data(EMPTY) })

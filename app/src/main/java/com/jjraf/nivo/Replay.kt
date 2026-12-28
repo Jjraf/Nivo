@@ -24,9 +24,12 @@ import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.EdgeInsets
 import kotlin.math.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.outlined.Movie
 
 /** The day prepared for smooth playback: every point with its distance along the day. */
-private class Path(val pts: List<Pt>, val along: DoubleArray, val runEnds: List<Long>, val runVert: List<Double>) {
+internal class ReplayPath(val pts: List<Pt>, val along: DoubleArray, val runEnds: List<Long>, val runVert: List<Double>) {
     val total = along.last().coerceAtLeast(1.0)
     val start = pts.first().t
     val end = pts.last().t
@@ -54,7 +57,7 @@ private class Path(val pts: List<Pt>, val along: DoubleArray, val runEnds: List<
     }
 }
 
-private fun bearing(a: DoubleArray, b: DoubleArray): Double {
+internal fun replayBearing(a: DoubleArray, b: DoubleArray): Double {
     val la1 = Math.toRadians(a[0]); val la2 = Math.toRadians(b[0]); val dl = Math.toRadians(b[1] - a[1])
     return Math.toDegrees(atan2(sin(dl) * cos(la2), cos(la1) * sin(la2) - sin(la1) * cos(la2) * cos(dl)))
 }
@@ -72,7 +75,7 @@ fun ReplayScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: () -> 
         if (pts.size < 2) null else {
             val along = DoubleArray(pts.size)
             for (i in 1 until pts.size) along[i] = along[i - 1] + Tracks.meters(pts[i - 1], pts[i])
-            Path(pts, along, stats.runs.map { it.end }, stats.runs.map { it.vertical })
+            ReplayPath(pts, along, stats.runs.map { it.end }, stats.runs.map { it.vertical })
         }
     }
     if (path == null) { LaunchedEffect(Unit) { onClose() }; return }
@@ -101,7 +104,27 @@ fun ReplayScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: () -> 
     var t by remember { mutableLongStateOf(path.start) }
     var playing by remember { mutableStateOf(true) }
     var follow by remember { mutableStateOf(true) }
-    var heading by remember { mutableDoubleStateOf(bearing(path.at(path.start), path.ahead(120.0))) }
+    val scope = rememberCoroutineScope()
+    var exporting by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var exportProgress by remember { mutableFloatStateOf(0f) }
+    var exportNote by remember { mutableStateOf<String?>(null) }
+    fun export() {
+        playing = false; exportProgress = 0f; exportNote = null
+        exporting = scope.launch {
+            runCatching {
+                val f = FlyoverVideo.make(ctx, id, chunks, stats) { p -> exportProgress = p }
+                withContext(kotlinx.coroutines.Dispatchers.IO) { FlyoverVideo.save(ctx, f, id) }
+                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+                ctx.startActivity(android.content.Intent.createChooser(
+                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("video/mp4").putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share your flyover"
+                ))
+                exportNote = "Saved to your gallery in Movies/Nivo."
+            }.onFailure { if (it !is kotlinx.coroutines.CancellationException) exportNote = "Couldn't make the video: ${it.message}" }
+            exporting = null
+        }
+    }
+    var heading by remember { mutableDoubleStateOf(replayBearing(path.at(path.start), path.ahead(120.0))) }
     val fit = remember(path) { listOf(Point.fromLngLat(path.pts.minOf { it.lon }, path.pts.minOf { it.lat }), Point.fromLngLat(path.pts.maxOf { it.lon }, path.pts.maxOf { it.lat })) }
 
     LaunchedEffect(playing, speed) {
@@ -114,7 +137,7 @@ fun ReplayScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: () -> 
             t = minOf(path.end, t + (dt * speeds[speed].toDouble()).toLong())
             // Turn the camera gently toward where you're heading.
             val here = path.at(t)
-            val want = bearing(here, path.ahead(here[3] + 150.0))
+            val want = replayBearing(here, path.ahead(here[3] + 150.0))
             val diff = ((want - heading + 540) % 360) - 180
             heading += diff * min(1.0, dt / 900.0)
         }
@@ -180,10 +203,24 @@ fun ReplayScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: () -> 
                     )
                 }
             }
+            BigButton("Export video", Modifier.fillMaxWidth(), color = N.Card, icon = androidx.compose.material.icons.Icons.Outlined.Movie) { export() }
+            exportNote?.let { Text(it, color = N.Sub, fontSize = 14.sp) }
         }
     }
+    exporting?.let { job ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Making your video") },
+            text = {
+                Column {
+                    LinearProgressIndicator(progress = { exportProgress }, Modifier.fillMaxWidth(), color = N.Blue, trackColor = N.Tile)
+                    Text("${(exportProgress * 100).toInt()}% · Keep Nivo open. This takes a minute or two and needs an internet connection.", Modifier.padding(top = 12.dp), color = N.Sub)
+                }
+            },
+            confirmButton = { TextButton({ job.cancel(); exporting = null }) { Text("Cancel") } }
+        )
+    }
 }
-
 @Composable
 private fun Chip(label: String, value: String, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(N.Card).padding(horizontal = 14.dp, vertical = 10.dp)) {

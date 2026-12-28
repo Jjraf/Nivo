@@ -41,25 +41,26 @@ import kotlin.math.*
 
 /** A picture of the day's stats and route, on clear, black or white, like a story sticker. */
 object StatSticker {
-    enum class Background(val label: String) { Clear("Clear"), Black("Black"), White("White") }
+    enum class Background(val label: String) { Mountain("Mountain"), Clear("Clear"), Black("Black"), White("White") }
 
     private const val W = 1080
     private const val H = 1600
 
-    fun draw(c: Context, chunks: List<List<Pt>>, s: Stats, bg: Background): Bitmap {
+    fun draw(c: Context, id: Long, chunks: List<List<Pt>>, s: Stats, bg: Background): Bitmap {
         val u = units(c)
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         when (bg) {
             Background.Black -> cv.drawColor(Color.rgb(2, 8, 16))
             Background.White -> cv.drawColor(Color.WHITE)
-            Background.Clear -> cv.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            Background.Clear, Background.Mountain -> cv.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         }
         val light = bg == Background.White
         val ink = if (light) Color.rgb(11, 20, 22) else Color.WHITE
         val muted = if (light) Color.rgb(96, 104, 112) else Color.argb(215, 255, 255, 255)
         val blue = if (light) Color.rgb(38, 113, 203) else Color.rgb(160, 200, 254)
-        val shadow = bg == Background.Clear
+        val shadow = bg == Background.Clear || bg == Background.Mountain
+        val mountain = bg == Background.Mountain
 
         val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -69,11 +70,21 @@ object StatSticker {
             cv.drawText(t, W / 2f, y, p)
         }
         val stats = listOf("Distance" to u.distance(s.distance), "Vertical" to u.height(s.vertical), "Time" to duration(s.recordedMs))
-        var y = 150f
+        var y = if (mountain) 110f else 150f
         for ((label, value) in stats) {
-            text(label, y, 46f, muted, Typeface.DEFAULT)
-            text(value, y + 112f, 112f, ink, bold)
-            y += 250f
+            text(label, y, if (mountain) 42f else 46f, muted, Typeface.DEFAULT)
+            text(value, y + (if (mountain) 104f else 112f), if (mountain) 104f else 112f, ink, bold)
+            y += if (mountain) 205f else 250f
+        }
+        if (mountain) {
+            val island = MountainArt.island(c, id, chunks, s)
+            val maxW = W * 0.92f; val maxH = H - 240f - y
+            val k = min(maxW / island.width, maxH / island.height)
+            val w = island.width * k; val h = island.height * k
+            val left = (W - w) / 2; val top = y + (maxH - h) / 2
+            cv.drawBitmap(island, null, RectF(left, top, left + w, top + h), Paint(Paint.FILTER_BITMAP_FLAG))
+            drawWordmark(cv, W / 2f, H - 80f, 128f, blue, shadow)
+            return bmp
         }
 
         // The route, fitted into the space between the stats and the name.
@@ -104,8 +115,7 @@ object StatSticker {
             cv.drawPath(path, line)
         }
 
-        // NIVO, big and blue.
-        text("NIVO", H - 92f, 118f, blue, bold, 0.32f)
+        drawWordmark(cv, W / 2f, H - 80f, 128f, blue, shadow)
         return bmp
     }
 
@@ -130,9 +140,15 @@ fun ShareStatsScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: ()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     BackHandler(onBack = onClose)
-    var bg by remember { mutableStateOf(StatSticker.Background.Clear) }
-    val bmp by produceState<Bitmap?>(null, bg) { value = withContext(Dispatchers.Default) { StatSticker.draw(ctx, chunks, stats, bg) } }
+    var bg by remember { mutableStateOf(StatSticker.Background.Mountain) }
     var note by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    val bmp by produceState<Bitmap?>(null, bg) {
+        value = null; failed = null
+        value = runCatching { withContext(Dispatchers.IO) { StatSticker.draw(ctx, id, chunks, stats, bg) } }
+            .onFailure { failed = if (bg == StatSticker.Background.Mountain) "The mountain needs an internet connection the first time. Try again online, or pick another background." else (it.message ?: "Something went wrong") }
+            .getOrNull()
+    }
 
     fun uri() = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", StatSticker.file(ctx, bmp!!, id))
 
@@ -143,8 +159,10 @@ fun ShareStatsScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: ()
         }
         // A checkerboard behind the clear version shows which parts are see-through.
         Box(
-            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).drawBehind {
-                if (bg == StatSticker.Background.Clear) {
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(if (bg == StatSticker.Background.Clear || bg == StatSticker.Background.Mountain) N.Card else androidx.compose.ui.graphics.Color.Transparent)
+                .drawBehind {
+                if (bg == StatSticker.Background.Clear || bg == StatSticker.Background.Mountain) {
                     val sq = 14.dp.toPx()
                     var yy = 0f; var row = 0
                     while (yy < size.height) {
@@ -153,11 +171,17 @@ fun ShareStatsScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: ()
                         yy += sq; row++
                     }
                 }
-            }.background(if (bg == StatSticker.Background.Clear) N.Card else androidx.compose.ui.graphics.Color.Transparent),
+            },
             contentAlignment = Alignment.Center
         ) {
-            bmp?.let { Image(it.asImageBitmap(), "Preview", Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit) }
-                ?: CircularProgressIndicator(color = N.Blue)
+            when {
+                bmp != null -> Image(bmp!!.asImageBitmap(), "Preview", Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
+                failed != null -> Text(failed!!, Modifier.padding(24.dp), color = N.Sub, fontSize = 16.sp)
+                else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = N.Blue)
+                    if (bg == StatSticker.Background.Mountain) Text("Painting your mountain…", Modifier.padding(top = 14.dp), color = N.Sub, fontSize = 15.sp)
+                }
+            }
         }
         Spacer(Modifier.height(16.dp))
         Text("Background", color = N.Sub, fontSize = 15.sp)
