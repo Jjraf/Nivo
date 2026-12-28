@@ -105,10 +105,22 @@ tap("Replay"); time.sleep(6); shot("7c-replay")
 tap("Export video"); t0 = time.time()
 while time.time() - t0 < 480 and not find("Saved to your gallery") and not find("Couldn't make the video"):
     time.sleep(10); print("VIDEO", round(time.time() - t0), "s", [x for x in texts() if "%" in x][:1])
-    if find("Share your flyover"): shot("7d-chooser"); adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+    if any(x.startswith("nivo-") and x.endswith(".mp4") for x in texts()): shot("7d-chooser"); adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
 alive()
 print("VIDEO DONE", round(time.time() - t0), "s", texts()); shot("7d-video")
 print("VIDEO FILES", adb("shell", "ls", "-la", "/sdcard/Movies/Nivo"))
+import glob, subprocess
+adb("pull", "/sdcard/Movies/Nivo", "/tmp/vid")
+for f in glob.glob("/tmp/vid/**/*.mp4", recursive=True) + glob.glob("/tmp/vid/*.mp4"):
+    for sec in (2, 8, 14):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(sec), "-i", f, "-frames:v", "1", "-q:v", "4", f"/tmp/frame{sec}.jpg"])
+        try:
+            im = Image.open(f"/tmp/frame{sec}.jpg").convert("RGB"); im.thumbnail((420, 900)); bb = BytesIO(); im.save(bb, "JPEG", quality=70)
+            d = base64.b64encode(bb.getvalue()).decode()
+            print(f"SHOT 7e-frame{sec} BEGIN"); [print("S:" + d[i:i+4000]) for i in range(0, len(d), 4000)]; print(f"SHOT 7e-frame{sec} END", flush=True)
+        except Exception as e: print("FRAME", sec, e)
+    print("PROBE", subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=width,height,r_frame_rate", "-of", "compact", f], capture_output=True, text=True).stdout)
+    break
 if not find("Saved to your gallery"): fail("the video wasn't made")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
 adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
