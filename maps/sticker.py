@@ -95,6 +95,8 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
         c.set_line_width(16/pxm); c.stroke()
     surf.flush()
     cleared = np.frombuffer(surf.get_data(), np.uint8).reshape(N, W, 4)[..., 2] > 100
+    groomed = np.asarray(Image.fromarray((cleared*255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))).astype(np.float32)/255
+    col = col*(1-0.5*groomed[..., None]) + np.minimum(col*1.08, 255)*0.5*groomed[..., None]
     hr = h - h[inside].min()
     K = 0.5; s_ = 3.0/pxm
     depth_px = 70
@@ -151,16 +153,20 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     # cairo wants premultiplied; our alpha is 0 or 255, fine.
     fs = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_ARGB32, W, H, W*4); c = cairo.Context(fs)
     # Trees.
-    rng = np.random.default_rng(7); sp = max(6, int(20/pxm))
+    rng = np.random.default_rng(7); sp = max(6, int(20/pxm)); th = max(9, 13/pxm)
     gyy, gxx = np.mgrid[2:N-2:sp, 2:W-2:sp]
     gxx = (gxx + rng.uniform(-sp/2, sp/2, gxx.shape)).astype(int).clip(0, W-1)
     gyy = (gyy + rng.uniform(-sp/2, sp/2, gyy.shape)).astype(int).clip(0, N-1)
     # Clumps: a smooth noise field decides where forest is thick and where it opens into glades.
     noise = np.asarray(Image.fromarray((rng.random((max(2, N//60), max(2, W//60)))*255).astype(np.uint8)).resize((W, N), Image.BICUBIC)).astype(np.float32)/255
     keep = rng.random(gxx.shape) < np.clip(noise[gyy, gxx]*1.5 - 0.15, 0, 0.95)
-    ok = keep & inside[gyy, gxx] & ~cleared[gyy, gxx] & (hr[gyy, gxx] < hr.max()*0.92) & (dist[gyy, gxx] < R-8)
+    # A tree just below a trail would stand up over it; keep those out too.
+    reach = int(th * 2.0 / K)
+    blocked = cleared.copy()
+    for d in range(1, reach):
+        blocked[d:] |= cleared[:-d]
+    ok = keep & inside[gyy, gxx] & ~blocked[gyy, gxx] & (hr[gyy, gxx] < hr.max()*0.92) & (dist[gyy, gxx] < R-8)
     greens = np.array([[30, 74, 64], [38, 88, 72], [24, 62, 58], [46, 96, 76]], np.float32)
-    th = max(9, 13/pxm)
     for ty, tx in sorted(zip(gyy[ok], gxx[ok])):
         X, Y = proj(tx, ty)
         if hidden(X, Y, ty): continue
@@ -193,8 +199,14 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     img = np.frombuffer(bytes(buf), np.uint8).reshape(H, W, 4)[..., [2, 1, 0, 3]]
     ys = np.where(img[..., 3].max(axis=1) > 0)[0]
     img = img[max(0, ys.min()-20): ys.max()+20]
-    # Soft shadow under the island.
-    Image.fromarray(np.ascontiguousarray(img), "RGBA").save(out)
+    # Soft shadow under the island, so it sits on any photo.
+    im = Image.fromarray(np.ascontiguousarray(img), "RGBA")
+    a = np.asarray(im)[..., 3]
+    shadow = Image.fromarray((a > 0).astype(np.uint8)*110, "L").filter(ImageFilter.GaussianBlur(22))
+    canvas = Image.new("RGBA", (im.width, im.height + 40), (0, 0, 0, 0))
+    canvas.paste(Image.new("RGBA", im.size, (0, 0, 0, 255)), (0, 30), shadow)
+    canvas.alpha_composite(im, (0, 0))
+    canvas.save(out)
     print("saved", out, img.shape)
 
 if __name__ == "__main__":
