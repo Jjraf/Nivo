@@ -237,7 +237,7 @@ def compose(island, out):
     out_img.alpha_composite(shadow, (0, 4)); out_img.alpha_composite(img)
     out_img.alpha_composite(isl, (ix, iy))
     out_img.save(out)
-    print("saved", out, img.shape)
+    print("saved", out)
 
 if __name__ == "__main__":
     isl = sticker(*fake_day(), "island.png")
