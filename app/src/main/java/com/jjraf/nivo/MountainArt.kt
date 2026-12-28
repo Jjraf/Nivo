@@ -16,7 +16,7 @@ import kotlin.math.*
 object MountainArt {
     private const val Z = 14
 
-    fun cached(c: Context, id: Long) = File(c.filesDir, "stickers/$id-mountain-v2.png")
+    fun cached(c: Context, id: Long) = File(c.filesDir, "stickers/$id-mountain-v3.png")
 
     fun island(c: Context, id: Long, chunks: List<List<Pt>>, stats: Stats): Bitmap {
         val f = cached(c, id)
@@ -44,7 +44,7 @@ object MountainArt {
         if (all.size < 2) error("this day has no route to draw")
         val clat = (all.minOf { it[0] } + all.maxOf { it[0] }) / 2; val clon = (all.minOf { it[1] } + all.maxOf { it[1] }) / 2
         val cx = mx(clon); val cy = my(clat)
-        val rpx = max(140.0, all.maxOf { hypot(mx(it[1]) - cx, my(it[0]) - cy) } * 1.28 + 30)
+        val rpx = max(120.0, all.maxOf { hypot(mx(it[1]) - cx, my(it[0]) - cy) } * 1.09 + 14)
         val x0 = cx - rpx; val y0 = cy - rpx
         val n0 = (2 * rpx).toInt()
 
