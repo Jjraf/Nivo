@@ -103,7 +103,8 @@ adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
 scroll_to("Replay")
 tap("Replay"); time.sleep(6); shot("7c-replay")
 tap("Export video"); t0 = time.time()
-while time.time() - t0 < 480 and not find("Saved to your gallery") and not find("Couldn't make the video"):
+def has(t): return bool(matches(".*" + re.escape(t) + ".*"))
+while time.time() - t0 < 480 and not has("Saved to your gallery") and not has("Couldn't make the video"):
     time.sleep(10); print("VIDEO", round(time.time() - t0), "s", [x for x in texts() if "%" in x][:1])
     if any(x.startswith("nivo-") and x.endswith(".mp4") for x in texts()): shot("7d-chooser"); adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
 alive()
@@ -121,7 +122,7 @@ for f in glob.glob("/tmp/vid/**/*.mp4", recursive=True) + glob.glob("/tmp/vid/*.
         except Exception as e: print("FRAME", sec, e)
     print("PROBE", subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=width,height,r_frame_rate", "-of", "compact", f], capture_output=True, text=True).stdout)
     break
-if not find("Saved to your gallery"): fail("the video wasn't made")
+if not has("Saved to your gallery"): fail("the video wasn't made")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
 adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
 tap("Guide"); time.sleep(2); shot("8-guide")
