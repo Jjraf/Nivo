@@ -114,8 +114,8 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND); c.set_source_rgba(1, 0, 0, 1)
     for e in pistes:
         p = [tex(q["lat"], q["lon"]) for q in e["geometry"]]; c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
-        if e["tags"].get("area") == "yes" or e["geometry"][0] == e["geometry"][-1]: c.close_path(); c.fill_preserve()
-        c.set_line_width(48/pxm); c.stroke()
+        if e["tags"].get("area") == "yes": c.close_path(); c.fill_preserve()
+        c.set_line_width(36/pxm); c.stroke()
     for e in lifts_all:
         p = [tex(q["lat"], q["lon"]) for q in e["geometry"]]; c.move_to(*p[0]); [c.line_to(*q) for q in p[1:]]
         c.set_line_width(16/pxm); c.stroke()
@@ -188,7 +188,7 @@ def sticker(segs, pistes, lifts_all, out, W=1400):
     # Clumps: a smooth noise field decides where forest is thick and where it opens into glades.
     # Trees only where the satellite photo shows forest.
     forest = np.asarray(Image.fromarray((np.ascontiguousarray(forest0)*255).astype(np.uint8)).resize((W, N), Image.BILINEAR).filter(ImageFilter.GaussianBlur(2))).astype(np.float32)/255
-    keep = rng.random(gxx.shape) < np.clip(forest[gyy, gxx]*1.15, 0, 0.97)
+    keep = rng.random(gxx.shape) < np.clip(forest[gyy, gxx]*1.05, 0, 0.92)
     # A tree just below a trail would stand up over it; keep those out too.
     reach = int(th * 2.0 / K)
     blocked = cleared.copy()
