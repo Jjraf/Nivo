@@ -86,6 +86,23 @@ tap("Finish"); tap_box(matches("Finish")[-1]); time.sleep(5); alive(); shot("6-l
 print("LOGBOOK", texts())
 if not find("Skis · 2 runs"): fail("expected a day with 2 runs")
 tap("Skis · 2 runs"); time.sleep(12); alive(); shot("7-day")
+# Share: the mountain picture
+tap("Share"); t0 = time.time()
+while time.time() - t0 < 150 and not find("Preview") and not find("needs an internet connection"): time.sleep(5)
+alive(); print("MOUNTAIN", round(time.time() - t0), "s", texts()); shot("7a-mountain")
+if not find("Preview"): fail("the mountain picture wasn't made")
+tap("Black"); time.sleep(4); shot("7b-black")
+adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+# Replay, then export the flyover video
+tap("Replay"); time.sleep(6); shot("7c-replay")
+tap("Export video"); t0 = time.time()
+while time.time() - t0 < 480 and not find("Saved to your gallery") and not find("Couldn't make the video"):
+    time.sleep(10); print("VIDEO", round(time.time() - t0), "s", [x for x in texts() if "%" in x][:1])
+alive(); adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
+print("VIDEO DONE", round(time.time() - t0), "s", texts()); shot("7d-video")
+print("VIDEO FILES", adb("shell", "ls", "-la", "/sdcard/Movies/Nivo"))
+if not find("Saved to your gallery"): fail("the video wasn't made")
+adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
 adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
 tap("Guide"); time.sleep(2); shot("8-guide")
 tap("Find a Resort"); time.sleep(2); tap("Search resorts"); time.sleep(2)
