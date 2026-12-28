@@ -98,21 +98,29 @@ object StatSticker {
             val boxW = W * 0.72; val boxH = (bottom - top).toDouble()
             val scale = min(boxW / max(x1 - x0, 1e-9), boxH / max(y1 - y0, 1e-9))
             val ox = W / 2.0 - (x0 + x1) / 2 * scale; val oy = (top + bottom) / 2.0 - (y0 + y1) / 2 * scale
-            val step = max(1, pts.size / 2500)
-            val path = Path()
-            chunks.forEach { chunk ->
-                chunk.filterIndexed { i, _ -> i % step == 0 || i == chunk.lastIndex }.forEachIndexed { i, q ->
-                    val px = (mx(q.lon) * scale + ox).toFloat(); val py = (my(q.lat) * scale + oy).toFloat()
-                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-                }
+            fun screen(list: List<Pt>): List<FloatArray> {
+                val step = max(1, list.size / 800)
+                return list.filterIndexed { i, _ -> i % step == 0 || i == list.lastIndex }.map { q -> floatArrayOf((mx(q.lon) * scale + ox).toFloat(), (my(q.lat) * scale + oy).toFloat()) }
             }
+            fun path(p: List<FloatArray>) = Path().apply { p.forEachIndexed { i, q -> if (i == 0) moveTo(q[0], q[1]) else lineTo(q[0], q[1]) } }
             val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE; strokeWidth = 13f; color = blue
-                strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-                pathEffect = CornerPathEffect(18f)
-                if (shadow) setShadowLayer(12f, 0f, 3f, Color.argb(140, 0, 0, 0))
+                style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+                pathEffect = CornerPathEffect(12f)
+                if (shadow) setShadowLayer(8f, 0f, 2f, Color.argb(90, 0, 0, 0))
             }
-            cv.drawPath(path, line)
+            val legs = s.legs.mapNotNull { l -> chunks.getOrNull(l.chunk)?.let { ch -> l to ch.subList(l.from, min(l.to, ch.lastIndex) + 1) } }.filter { it.second.size > 1 }
+            if (legs.isEmpty()) {
+                line.color = blue; line.strokeWidth = 9f
+                chunks.forEach { if (it.size > 1) cv.drawPath(path(screen(it)), line) }
+            } else {
+                // Lifts faint; each run its own strand, laps of the same trail side by side.
+                line.color = Color.argb(110, Color.red(blue), Color.green(blue), Color.blue(blue)); line.strokeWidth = 4f
+                legs.filter { !it.first.isRun }.forEach { cv.drawPath(path(screen(it.second)), line) }
+                val runs = legs.filter { it.first.isRun }
+                val lanes = Laps.lanes(runs.map { r -> r.second.map { doubleArrayOf(it.lat, it.lon) } })
+                line.color = Color.argb(215, Color.red(blue), Color.green(blue), Color.blue(blue)); line.strokeWidth = 7f
+                runs.forEachIndexed { i, r -> cv.drawPath(path(Laps.shift(screen(r.second), lanes[i] * 10f)), line) }
+            }
         }
 
         drawWordmark(cv, W / 2f, H - 80f, 128f, blue, shadow)
@@ -198,13 +206,6 @@ fun ShareStatsScreen(id: Long, chunks: List<List<Pt>>, stats: Stats, onClose: ()
             }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 16.dp)) {
-            if (false) BigButton("Share", Modifier.weight(1.4f), icon = Icons.Outlined.Share) {
-                if (bmp == null) return@BigButton
-                ctx.startActivity(Intent.createChooser(
-                    Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                    "Share your day"
-                ))
-            }
             BigButton("Save", Modifier.weight(1f), color = N.Card, icon = Icons.Outlined.Download) {
                 val b = bmp ?: return@BigButton
                 scope.launch {

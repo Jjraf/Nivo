@@ -16,7 +16,7 @@ import kotlin.math.*
 object MountainArt {
     private const val Z = 14
 
-    fun cached(c: Context, id: Long) = File(c.filesDir, "stickers/$id-mountain.png")
+    fun cached(c: Context, id: Long) = File(c.filesDir, "stickers/$id-mountain-v2.png")
 
     fun island(c: Context, id: Long, chunks: List<List<Pt>>, stats: Stats): Bitmap {
         val f = cached(c, id)
@@ -250,9 +250,16 @@ object MountainArt {
         stroke.pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
         segs.filter { !it.run }.forEach { cv.drawPath(routePath(it, 12f), stroke) }
         stroke.pathEffect = null
-        val runs = segs.filter { it.run }.map { routePath(it, 2f) }
-        stroke.color = Color.argb(242, 255, 255, 255); stroke.strokeWidth = 15f * W / 1400 * 1.2f; runs.forEach { cv.drawPath(it, stroke) }
-        stroke.color = Color.rgb(38, 113, 203); stroke.strokeWidth = 8f * W / 1400 * 1.2f; runs.forEach { cv.drawPath(it, stroke) }
+        // Each run is its own see-through strand; laps of the same trail sit side by side.
+        val runSegs = segs.filter { it.run }
+        val lanes = Laps.lanes(runSegs.map { it.pts })
+        val px = W / 1400f * 1.2f
+        val runs = runSegs.mapIndexed { i, sg ->
+            val screen = Laps.shift(sg.pts.map { q -> proj(tex(q[0], q[1]), 2f) }, lanes[i] * 6.5f * px)
+            Path().apply { screen.forEachIndexed { j, p -> if (j == 0) moveTo(p[0], p[1]) else lineTo(p[0], p[1]) } }
+        }
+        stroke.color = Color.argb(166, 255, 255, 255); stroke.strokeWidth = 8.5f * px; runs.forEach { cv.drawPath(it, stroke) }
+        stroke.color = Color.argb(217, 26, 97, 204); stroke.strokeWidth = 4.5f * px; runs.forEach { cv.drawPath(it, stroke) }
 
         // Crop to the island and add a soft shadow beneath it.
         var top = 0; while (top < H - 1 && (0 until W step 4).none { Color.alpha(bmp.getPixel(it, top)) > 0 }) top++
