@@ -3,38 +3,39 @@ package com.jjraf.nivo
 import android.graphics.*
 import kotlin.math.*
 
-/** "nivo" with a snowflake for the dot on the i. Centred on [cx], sitting on [baseline]. */
+/**
+ * The nivo wordmark: drawn as one continuous trail line, with the route dot as the dot on the i.
+ * Centred on [cx], sitting on [baseline]; [size] is about the height of the letters plus the dot.
+ */
 fun drawWordmark(c: Canvas, cx: Float, baseline: Float, size: Float, color: Int, shadow: Boolean = false) {
-    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textSize = size; this.color = color; letterSpacing = 0.12f
-        if (shadow) setShadowLayer(size * 0.12f, 0f, size * 0.03f, Color.argb(150, 0, 0, 0))
+    val k = size / 112f
+    fun x(v: Float) = cx + (v - 183f) * k
+    fun y(v: Float) = baseline + (v - 122f) * k
+    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 16f * k; this.color = color
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        if (shadow) setShadowLayer(10f * k, 0f, 3f * k, Color.argb(140, 0, 0, 0))
     }
-    val text = "n\u0131vo" // a dotless i; the snowflake is its dot
-    val w = p.measureText(text)
-    val left = cx - w / 2
-    c.drawText(text, left, baseline, p)
-    // Centre of the i: after "n" plus its spacing, half the dotless i.
-    val ix = left + p.measureText("n") + p.measureText("\u0131") / 2
-    val bounds = Rect(); p.getTextBounds("\u0131", 0, 1, bounds)
-    val r = size * 0.17f
-    val iy = baseline + bounds.top - r * 1.35f
-    drawSnowflake(c, ix, iy, r, color, if (shadow) size * 0.1f else 0f)
-}
-
-/** Six arms, each with a pair of small branches. */
-fun drawSnowflake(c: Canvas, x: Float, y: Float, r: Float, color: Int, shadowRadius: Float = 0f) {
-    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color; style = Paint.Style.STROKE; strokeWidth = r * 0.24f; strokeCap = Paint.Cap.ROUND
-        if (shadowRadius > 0) setShadowLayer(shadowRadius, 0f, shadowRadius * 0.25f, Color.argb(140, 0, 0, 0))
+    val letters = Path().apply {
+        // n
+        moveTo(x(40f), y(122f)); lineTo(x(40f), y(78f))
+        quadTo(x(40f), y(52f), x(66f), y(52f)); quadTo(x(92f), y(52f), x(92f), y(78f)); lineTo(x(92f), y(122f))
+        // i
+        moveTo(x(132f), y(64f)); lineTo(x(132f), y(122f))
+        // v
+        moveTo(x(168f), y(58f)); lineTo(x(202f), y(122f)); lineTo(x(236f), y(58f))
+        // o
+        addCircle(x(294f), y(90f), 32f * k, Path.Direction.CW)
     }
-    for (k in 0 until 6) {
-        val a = Math.toRadians(90.0 + k * 60.0)
-        val ex = x + (r * cos(a)).toFloat(); val ey = y - (r * sin(a)).toFloat()
-        c.drawLine(x, y, ex, ey, p)
-        val bx = x + (r * 0.58f * cos(a)).toFloat(); val by = y - (r * 0.58f * sin(a)).toFloat()
-        for (side in listOf(-1, 1)) {
-            val b = a + side * Math.toRadians(42.0)
-            c.drawLine(bx, by, bx + (r * 0.36f * cos(b)).toFloat(), by - (r * 0.36f * sin(b)).toFloat(), p)
-        }
+    c.drawPath(letters, line)
+    // The dot: white with a Nivo-blue ring on dark backgrounds, solid on light ones.
+    val light = (Color.red(color) * 0.299 + Color.green(color) * 0.587 + Color.blue(color) * 0.114) > 140
+    val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { if (shadow) setShadowLayer(8f * k, 0f, 2f * k, Color.argb(140, 0, 0, 0)) }
+    if (light) {
+        dot.color = Color.WHITE; c.drawCircle(x(132f), y(30f), 12f * k, dot)
+        dot.clearShadowLayer(); dot.style = Paint.Style.STROKE; dot.strokeWidth = 6f * k; dot.color = Color.rgb(38, 113, 203)
+        c.drawCircle(x(132f), y(30f), 12f * k, dot)
+    } else {
+        dot.color = color; c.drawCircle(x(132f), y(30f), 13f * k, dot)
     }
 }

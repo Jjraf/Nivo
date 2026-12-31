@@ -1,5 +1,6 @@
 <resources>
     <color name="app_background">#FF0B1416</color>
+    <color name="icon_background">#FF2671CB</color>
     <style name="Theme.Nivo" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
     </style>

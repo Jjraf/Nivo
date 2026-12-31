@@ -1,9 +1,9 @@
-<!-- Placeholder icon: two ski tracks carving downhill. -->
+<!-- Nivo: a trail line shaped like an n (up the lift, down the run), ending in the route dot. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FF5FE3C0" android:strokeWidth="5" android:strokeLineCap="round"
-        android:pathData="M58,30 C34,42 70,58 44,78" />
-    <path android:strokeColor="#FF5FE3C0" android:strokeWidth="5" android:strokeLineCap="round"
-        android:pathData="M69,30 C45,42 81,58 55,78" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="10.2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M32.6,77.5 V49.9 Q32.6,30.5 54,30.5 Q75.4,30.5 75.4,49.9 V68.3" />
+    <path android:fillColor="#FF0B2E57" android:strokeColor="#FFFFFFFF" android:strokeWidth="3.6"
+        android:pathData="M68.8,77.5 a6.6,6.6 0 1,0 13.2,0 a6.6,6.6 0 1,0 -13.2,0" />
 </vector>
